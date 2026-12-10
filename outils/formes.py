@@ -237,8 +237,8 @@ FORMES = {   # nom NetLogo : (orientable ?, éléments)
     "prise-pinch": (True, prise_pinch()),
     "prise-jib": (True, prise_jib()),
     "prise-mono": (True, prise_mono()),
-    "grimpeur-torse": (False, torse()),
-    "grimpeur-tete": (False, tete()),
+    "grimpeur-torse": (True, torse()),     # orientable : le corps bascule pendant la chute
+    "grimpeur-tete": (True, tete()),
     "grimpeur-bras": (True, bras_haut()),
     "grimpeur-avant-bras": (True, avant_bras()),
     "grimpeur-main": (True, main()),

@@ -36,6 +36,7 @@ Les règles détaillées (formules et valeurs) sont dans l'onglet Info du modèl
 | Chute | probabilité de lâcher au-delà de 90 % de la capacité restante | implémenté |
 | Choix des mouvements | meilleur score avec la probabilité `lecture-voie`, sinon au hasard | implémenté |
 | Invariants | vérifiés à chaque mouvement (`verifier-invariants`) | implémenté |
+| Chute animée | le grimpeur tombe jusqu'au tapis (chute libre, bascule, réception) ; affichage seulement | implémenté |
 | Repos volontaire, glissade des pieds, orientation des prises | — | non modélisé (voir limites) |
 
 ## 3. Paramètres
