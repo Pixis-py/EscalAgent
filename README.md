@@ -17,6 +17,8 @@ python analyse/01_preparation_donnees.py   # data/raw -> data/processed
 
 Ouvrir ensuite `model/escalagent.nlogox` dans NetLogo, choisir une voie dans `voie-choisie`, puis cliquer sur **setup** et **go**. Le mode d'emploi complet se trouve dans l'onglet **Info** du modèle, qui sert aussi de rapport.
 
+Les formes (prises, segments du corps du grimpeur) sont décrites dans `outils/formes.py`. Après une modification, relancer `python outils/formes.py` : le script met à jour le modèle et la planche `documentation/formes_apercu.png`.
+
 Les données traitées sont versionnées : le modèle s'ouvre sans lancer le script. Il faut relancer le script après chaque modification de la numérisation QGIS.
 
 ## Organisation du dépôt
@@ -26,7 +28,7 @@ EscalAgent/
 ├── README.md
 ├── requirements.txt
 ├── model/
-│   └── escalagent.nlogox          # Le modèle (onglet Info = rapport)
+│   └── escalagent.nlogox          # LE modèle (onglet Info = rapport)
 ├── data/
 │   ├── FICHES_DESCRIPTIVES.md     # une fiche par jeu de données
 │   ├── raw/lmu/                   # données brutes, jamais modifiées à la main
@@ -38,6 +40,8 @@ EscalAgent/
 │       └── prises_lmu.csv         # même contenu, pour Python
 ├── analyse/                       # scripts Python numérotés, rejouables
 │   └── 01_preparation_donnees.py
+├── outils/
+│   └── formes.py                  # dessins des prises et du grimpeur (sprites vectoriels)
 ├── results/                       # CSV BehaviorSpace (à venir)
 ├── figures/                       # figures produites par les scripts (à venir)
 ├── documentation/

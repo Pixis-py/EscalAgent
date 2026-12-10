@@ -1,1 +1,3 @@
 pyshp>=2.3
+shapely>=2.0     # contours des formes (outils/formes.py)
+cairocffi>=1.6   # aperçu des formes (outils/formes.py)

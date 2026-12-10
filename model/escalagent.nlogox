@@ -24,11 +24,15 @@
 ;; 1. DECLARATIONS
 ;; =====================================================================
 
+;; L'ordre des breeds est l'ordre de dessin, du mur vers le spectateur. Le grimpeur est vu de dos :
+;; ses bras sont cote mur (un bras qui passe devant le ventre est cache par le torse),
+;; puis viennent les jambes, puis le torse et la tete.
 breed [prises prise]
-breed [membres membre]                       ;; main gauche "mg", main droite "md", pied gauche "pg", pied droit "pd"
-breed [articulations articulation]           ;; torse, epaules, hanches, coudes, genoux (purement visuel)
-breed [centres-gravite centre-gravite]       ;; le centre de gravite (CG), dessine au-dessus du corps
-undirected-link-breed [segments-corps segment-corps]   ;; os des bras et des jambes (purement visuel)
+breed [dessins-bras dessin-bras]             ;; bras, avant-bras, mains
+breed [dessins-jambes dessin-jambe]          ;; cuisses, mollets, chaussons
+breed [dessins-tronc dessin-tronc]           ;; torse, tete
+breed [membres membre]                       ;; agents (invisibles) : main gauche "mg", main droite "md", pied gauche "pg", pied droit "pd"
+breed [centres-gravite centre-gravite]       ;; le centre de gravite (CG)
 
 globals [
   ;; mur
@@ -67,12 +71,16 @@ membres-own [
   derniere-prise       ;; prise quittee au mouvement precedent (interdite au mouvement suivant)
   charge               ;; kg portes par ce membre pendant le mouvement en cours (mains seulement)
   energie              ;; reserve de l'avant-bras, 0 a 100 (mains seulement)
-  attache coude        ;; articulations dessinees : epaule/hanche et coude/genou
+  os-haut os-bas extremite   ;; dessins : bras, avant-bras, main ou cuisse, mollet, chausson
+]
+
+patches-own [
+  zone-devers?         ;; vrai autour des prises en devers : pas d'adherence possible
 ]
 
 ;; Elements de l'interface :
 ;;   voie-choisie (chooser), taille-cm, ape-index, poids-kg, force-main-kg, endurance,
-;;   lecture-voie, technique-pieds, graine, zoom (sliders), pieds-libres? (switch)
+;;   lecture-voie, technique-pieds, graine (sliders), pieds-libres?, montrer-cg? (switches)
 
 
 ;; =====================================================================
@@ -86,7 +94,7 @@ to setup
   set cm-par-patch 2
   charger-mur
   creer-prises
-  colorier-fond
+  dessiner-mur
   calculer-morphologie
   creer-grimpeur
   creer-corps
@@ -124,14 +132,17 @@ end
 ;; charge le shapefile et adapte le monde a la taille du mur
 to charger-mur
   set mur gis:load-dataset "../data/processed/mur_lmu.shp"   ;; produit par analyse/01_preparation_donnees.py
-  let marge 120                                ;; cm de marge autour des prises (le corps peut deborder)
+  ;; marges autour des prises, en cm : le corps deborde sur les cotes, la tete au-dessus, les pieds au sol
+  let marge-cotes 120
+  let marge-haut 50
+  let marge-bas 30
   let env gis:envelope-of mur                  ;; [xmin xmax ymin ymax] en cm
-  let xmin (item 0 env) - marge
-  let ymin (item 2 env) - marge
-  let nb-x ceiling (((item 1 env) + marge - xmin) / cm-par-patch)
-  let nb-y ceiling (((item 3 env) + marge - ymin) / cm-par-patch)
+  let xmin (item 0 env) - marge-cotes
+  let ymin (item 2 env) - marge-bas
+  let nb-x ceiling (((item 1 env) + marge-cotes - xmin) / cm-par-patch)
+  let nb-y ceiling (((item 3 env) + marge-haut - ymin) / cm-par-patch)
   resize-world 0 (nb-x - 1) 0 (nb-y - 1)
-  set-patch-size zoom * cm-par-patch
+  set-patch-size 780 / world-height             ;; le mur entier tient dans 780 pixels de haut
   gis:set-world-envelope (list xmin (xmin + nb-x * cm-par-patch) ymin (ymin + nb-y * cm-par-patch))
 end
 
@@ -148,9 +159,10 @@ to creer-prises
       set devers      nombre lire f "devers"
       set panneau     lire f "panneau"
       set adherence   nombre lire f "adherence"
-      set shape ifelse-value (member? type-prise ["jug" "crimp" "sloper" "pinch" "mono" "jib"]) [ type-prise ] [ "circle" ]
+      set shape word "prise-" type-prise
       set color couleur-netlogo couleur-nom
-      set size en-patches (28 * facteur-taille type-prise)
+      set size en-patches (taille-prise-cm type-prise / 0.85)   ;; le dessin occupe 85 % de sa boite
+      set heading (who * 47) mod 60 - 30                         ;; orientation variee mais reproductible
     ]
   ]
   set sol-y min [ycor] of prises
@@ -163,9 +175,8 @@ to creer-grimpeur
   create-centres-gravite 1 [
     set cg self
     setxy x-depart (sol-y + en-patches (0.55 * taille-cm))   ;; CG debout : 55 % de la taille
-    set shape "circle"
-    set color pink
-    set size en-patches 10
+    set shape "centre-gravite"
+    set size en-patches 8
   ]
   foreach ["pg" "pd" "mg" "md"] [ r ->        ;; cet ordre est celui de configuration-actuelle
     create-membres 1 [
@@ -174,9 +185,7 @@ to creer-grimpeur
       set derniere-prise nobody
       set energie 100
       set charge 0
-      set shape ifelse-value (main? r) [ "main" ] [ "pied" ]
-      set color ifelse-value (main? r) [ cyan ] [ magenta ]
-      set size en-patches ((ifelse-value (main? r) [ 0.15 ] [ 0.17 ]) * taille-cm)
+      set hidden? true                         ;; le membre est dessine par creer-corps
     ]
   ]
   ask membre-de "pg" [ poser-au-sol (x-depart - en-patches 15) ]
@@ -450,10 +459,10 @@ to-report mouvements-en-adherence [m]
   report candidats
 end
 
-;; l'adherence est possible sur le mur vertical, pas dans une zone de devers (fond noir)
+;; l'adherence est possible sur le mur vertical, pas dans une zone de devers
 to-report mur-lisse? [x y]
   let p patch x y
-  report p != nobody and [pcolor] of p != black
+  report p != nobody and not [zone-devers?] of p
 end
 
 
@@ -570,84 +579,112 @@ end
 ;; =====================================================================
 ;; 8. AFFICHAGE
 ;; =====================================================================
+;; Les formes (prises, segments du corps) sont generees par outils/formes.py.
+;; Le corps dessine suit les 5 agents mais ne change aucune regle.
 
-;; change la taille d'affichage sans tout recharger (zoom = pixels par cm)
-to appliquer-zoom
-  set-patch-size zoom * cm-par-patch
-end
-
-;; fond gris = mur vertical ; fond noir = zone en devers (autour des prises en devers,
-;; et entre deux prises en devers proches du meme panneau, supposees sur le meme volume)
-to colorier-fond
+;; mur beige ; zone de devers un peu plus sombre ; tapis sous le sol
+to dessiner-mur
   let rayon en-patches 40
-  let liaison-max en-patches 120
-  ask patches [ set pcolor gray ]
-  let en-devers prises with [ devers > 0 ]
-  ask en-devers [ ask patches in-radius rayon [ set pcolor black ] ]
-  ask en-devers [
-    let a self
-    ask other en-devers with [ who > [who] of a and panneau = [panneau] of a and distance a < liaison-max ]
-      [ noircir-segment ([xcor] of a) ([ycor] of a) xcor ycor rayon ]
+  ask patches [ set zone-devers? false ]
+  ask prises with [ devers > 0 ] [ ask patches in-radius rayon [ set zone-devers? true ] ]
+  ask patches [
+    set pcolor (ifelse-value
+      (pycor < sol-y - en-patches 3) [ [64 74 86] ]     ;; tapis
+      zone-devers?                   [ [221 213 203] ]  ;; devers
+      [ [236 231 226] ])                                 ;; mur vertical
   ]
 end
 
-;; noircit les patches a moins de r du segment (x1, y1) - (x2, y2)
-to noircir-segment [x1 y1 x2 y2 r]
-  let vx x2 - x1
-  let vy y2 - y1
-  let l2 vx * vx + vy * vy
-  ask patches with [ pxcor >= (min (list x1 x2)) - r and pxcor <= (max (list x1 x2)) + r and
-                     pycor >= (min (list y1 y2)) - r and pycor <= (max (list y1 y2)) + r ] [
-    let k borne (((pxcor - x1) * vx + (pycor - y1) * vy) / l2) 0 1   ;; projection sur le segment
-    if (dist pxcor pycor (x1 + k * vx) (y1 + k * vy)) <= r [ set pcolor black ]
-  ]
+;; taille reelle approximative d'une prise, en cm
+to-report taille-prise-cm [t]
+  if t = "jug"    [ report 20 ]
+  if t = "sloper" [ report 22 ]
+  if t = "crimp"  [ report 15 ]
+  if t = "pinch"  [ report 14 ]
+  if t = "mono"   [ report 9 ]
+  if t = "jib"    [ report 7 ]
+  report 12
 end
 
-;; Corps dessine (sans effet sur les regles) : un torse, et pour chaque membre
-;; une attache (epaule/hanche), un coude/genou et deux os de longueurs egales.
+;; couleurs des voies (douces, dans l'esprit d'une illustration a plat)
+to-report couleur-netlogo [nom]
+  if nom = "jaune"  [ report [245 205 70] ]
+  if nom = "orange" [ report [240 140 70] ]
+  if nom = "vert"   [ report [50 130 110] ]
+  if nom = "bleu"   [ report [70 145 200] ]
+  if nom = "rouge"  [ report [220 85 65] ]
+  if nom = "noir"   [ report [55 55 60] ]
+  if nom = "violet" [ report [140 95 170] ]
+  if nom = "blanc"  [ report [245 245 240] ]
+  if nom = "rose"   [ report [235 130 160] ]
+  report [150 150 150]
+end
+
+;; cree les dessins du corps : torse, tete, et pour chaque membre deux segments et une extremite
 to creer-corps
-  create-articulations 1 [ set shape "torse" set color pink set size taille-torse ]
-  foreach sort membres [ m ->
-    let jambe? pied? [role] of m
-    let couleur ifelse-value jambe? [ magenta ] [ cyan ]
-    let epaisseur en-patches ((ifelse-value jambe? [ 0.07 ] [ 0.05 ]) * taille-cm)
-    let att nouvelle-articulation (couleur + 2) (1.3 * epaisseur)
-    let cou nouvelle-articulation (couleur + 2) (1.2 * epaisseur)
-    ask m [ set attache att set coude cou ]
-    ask att [ create-segment-corps-with cou [ set color couleur set thickness epaisseur ] ]
-    ask cou [ create-segment-corps-with m   [ set color couleur set thickness epaisseur ] ]
+  create-dessins-tronc 1 [ set shape "grimpeur-torse" ]
+  create-dessins-tronc 1 [ set shape "grimpeur-tete" set size en-patches (0.23 * taille-cm) ]
+  ask membres [
+    let haut nobody
+    let bas nobody
+    let bout nobody
+    ifelse main? role [
+      hatch-dessins-bras 1 [ set shape "grimpeur-bras" set haut self ]
+      hatch-dessins-bras 1 [ set shape "grimpeur-avant-bras" set bas self ]
+      hatch-dessins-bras 1 [ set shape "grimpeur-main" set size en-patches (0.17 * taille-cm) set bout self ]
+    ] [
+      hatch-dessins-jambes 1 [ set shape "grimpeur-cuisse" set haut self ]
+      hatch-dessins-jambes 1 [ set shape "grimpeur-mollet" set bas self ]
+      hatch-dessins-jambes 1 [
+        set shape ifelse-value ([role] of myself = "pg") [ "grimpeur-chausson-g" ] [ "grimpeur-chausson-d" ]
+        set size en-patches (0.2 * taille-cm)
+        set bout self
+      ]
+    ]
+    set os-haut haut
+    set os-bas bas
+    set extremite bout
+    ask (turtle-set os-haut os-bas extremite) [ set hidden? false ]
   ]
 end
 
-to-report nouvelle-articulation [couleur diametre]
-  let a nobody
-  create-articulations 1 [ set shape "articulation" set color couleur set size diametre set a self ]
-  report a
-end
-
-;; Le shape "torse" (boite de 300) a ses epaules 56 unites au-dessus de son centre
-;; et ses hanches 72 unites en dessous : on l'agrandit pour coller a la morphologie.
-to-report taille-torse
-  report (epaule-dy - hanche-dy) * 300 / 128
-end
-
+;; Place le corps d'apres le CG et les 4 membres :
+;; torse et tete au-dessus du CG ; pour chaque membre, coude (ou genou) plie vers l'exterieur,
+;; puis un segment de l'attache au coude et un segment du coude a la main (ou au pied).
 to dessiner-corps
   let cx [xcor] of cg
   let cy [ycor] of cg
-  ask articulations with [ shape = "torse" ]
-    [ placer-dans-le-monde cx (cy + epaule-dy - 56 / 300 * taille-torse) ]
+  ask cg [ set hidden? not montrer-cg? ]
+  ;; le dessin du torse va des epaules (y = 40) aux hanches (y = 260) dans sa boite de 300
+  let taille-torse (epaule-dy - hanche-dy) * 300 / 220
+  ask dessins-tronc with [ shape = "grimpeur-torse" ] [
+    set size taille-torse
+    placer-dans-le-monde cx (cy + epaule-dy - taille-torse * 110 / 300)
+  ]
+  ask dessins-tronc with [ shape = "grimpeur-tete" ] [ placer-dans-le-monde cx (cy + epaule-dy + en-patches (0.118 * taille-cm)) ]
   ask membres [
+    let cote ifelse-value (role = "mg" or role = "pg") [ -1 ] [ 1 ]
     let ax cx + attache-dx role
     let ay cy + attache-dy role
     let pli-vertical ifelse-value (main? role) [ -0.5 ] [ 0.3 ]   ;; coude vers le bas, genou vers le haut
-    let cote ifelse-value (role = "mg" or role = "pg") [ -1 ] [ 1 ]
     let pos-coude position-coude ax ay xcor ycor (longueur role) cote pli-vertical
-    ask attache [ placer-dans-le-monde ax ay ]
-    ask coude [ placer-dans-le-monde (item 0 pos-coude) (item 1 pos-coude) ]
-    ;; main / pied dans le prolongement de l'avant-bras / du tibia
-    if (dist xcor ycor (item 0 pos-coude) (item 1 pos-coude)) > 0.001
-      [ set heading atan (xcor - item 0 pos-coude) (ycor - item 1 pos-coude) ]
+    let kx item 0 pos-coude
+    let ky item 1 pos-coude
+    ask os-haut [ placer-segment ax ay kx ky ]
+    ask os-bas  [ placer-segment kx ky ([xcor] of myself) ([ycor] of myself) ]
+    ask extremite [
+      move-to myself
+      ;; la main prolonge l'avant-bras (le chausson, lui, ne tourne pas)
+      if (dist kx ky xcor ycor) > 0.001 [ set heading atan (xcor - kx) (ycor - ky) ]
+    ]
   ]
+end
+
+;; segment dessine de (x1, y1) a (x2, y2) : la forme a ses articulations en y = 45 et y = 255 (210 unites)
+to placer-segment [x1 y1 x2 y2]
+  placer-dans-le-monde ((x1 + x2) / 2) ((y1 + y2) / 2)
+  if (dist x1 y1 x2 y2) > 0.001 [ set heading atan (x1 - x2) (y1 - y2) ]   ;; le haut de la forme vers (x1, y1)
+  set size (dist x1 y1 x2 y2) * 300 / 210
 end
 
 ;; Coude (ou genou) d'un membre a deux os egaux, de l'attache (sx, sy) a l'extremite (tx, ty).
@@ -668,27 +705,6 @@ end
 
 to placer-dans-le-monde [x y]   ;; tortue : setxy sans sortir du monde
   setxy (borne x min-pxcor max-pxcor) (borne y min-pycor max-pycor)
-end
-
-to-report couleur-netlogo [nom]
-  if nom = "jaune"  [ report yellow ]
-  if nom = "orange" [ report orange ]
-  if nom = "vert"   [ report green ]
-  if nom = "bleu"   [ report blue ]
-  if nom = "rouge"  [ report red ]
-  if nom = "noir"   [ report black ]
-  if nom = "violet" [ report violet ]
-  if nom = "blanc"  [ report white ]
-  if nom = "rose"   [ report pink ]
-  report brown
-end
-
-;; les petites prises sont dessinees plus petites
-to-report facteur-taille [forme]
-  if forme = "jug" or forme = "sloper" [ report 1.3 ]
-  if forme = "mono" [ report 0.8 ]
-  if forme = "jib"  [ report 0.6 ]
-  report 1.0
 end
 
 
@@ -752,32 +768,40 @@ to-report convertir-casse [s depuis vers]
 end
 ]]></code>
   <widgets>
-    <view x="210" wrappingAllowedX="false" y="10" frameRate="30.0" minPycor="0" height="1616" showTickCounter="true" patchSize="2.0" fontSize="10" wrappingAllowedY="false" width="646" tickCounterLabel="ticks" maxPycor="802" updateMode="0" maxPxcor="317" minPxcor="0"></view>
-    <note x="10" y="10" backgroundDark="0" fontSize="12" width="190" markdown="false" height="20" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">Voie et simulation</note>
-    <chooser x="10" y="38" height="45" variable="voie-choisie" current="0" display="voie-choisie" width="190" sizeVersion="0"><choice type="string" value="lmu_rose_4c"></choice><choice type="string" value="lmu_vert_5a"></choice><choice type="string" value="lmu_jaune_5b+"></choice></chooser>
-    <button x="10" y="91" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="setup" width="90" sizeVersion="0">setup</button>
-    <button x="105" y="91" height="33" disableUntilTicks="false" forever="true" kind="Observer" display="go" width="95" sizeVersion="0">go</button>
-    <button x="10" y="132" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="un mouvement" width="190" sizeVersion="0">go</button>
-    <slider x="10" step="1" y="173" max="1000" width="190" display="graine" height="50" min="0" direction="Horizontal" default="0" variable="graine"></slider>
-    <note x="10" y="231" backgroundDark="0" fontSize="12" width="190" markdown="false" height="20" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">Affichage</note>
-    <slider x="10" step="0.25" y="259" max="5" width="190" display="zoom" height="50" min="0.25" direction="Horizontal" default="0.5" variable="zoom"></slider>
-    <button x="10" y="317" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="appliquer le zoom" width="190" sizeVersion="0">appliquer-zoom</button>
-    <note x="10" y="358" backgroundDark="0" fontSize="12" width="190" markdown="false" height="20" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">Physique (morphologie, force)</note>
-    <slider x="10" step="1" y="386" max="200" width="190" display="taille-cm" height="50" min="150" direction="Horizontal" default="170" variable="taille-cm" units="cm"></slider>
-    <slider x="10" step="0.01" y="444" max="1.1" width="190" display="ape-index" height="50" min="0.9" direction="Horizontal" default="1.0" variable="ape-index"></slider>
-    <slider x="10" step="1" y="502" max="100" width="190" display="poids-kg" height="50" min="40" direction="Horizontal" default="65" variable="poids-kg" units="kg"></slider>
-    <slider x="10" step="1" y="560" max="80" width="190" display="force-main-kg" height="50" min="15" direction="Horizontal" default="45" variable="force-main-kg" units="kg"></slider>
-    <slider x="10" step="1" y="618" max="5" width="190" display="endurance" height="50" min="1" direction="Horizontal" default="3" variable="endurance"></slider>
-    <note x="10" y="676" backgroundDark="0" fontSize="12" width="190" markdown="false" height="20" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">Technique</note>
-    <slider x="10" step="0.05" y="704" max="1" width="190" display="lecture-voie" height="50" min="0" direction="Horizontal" default="0.8" variable="lecture-voie"></slider>
-    <slider x="10" step="0.05" y="762" max="1" width="190" display="technique-pieds" height="50" min="0" direction="Horizontal" default="0.5" variable="technique-pieds"></slider>
-    <switch x="10" y="820" height="40" on="false" variable="pieds-libres?" width="190" display="pieds-libres?"></switch>
-    <note x="10" y="868" backgroundDark="0" fontSize="12" width="190" markdown="false" height="20" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">Indicateurs</note>
-    <monitor x="10" precision="0" y="896" height="60" fontSize="11" width="190" display="issue">issue</monitor>
-    <monitor x="10" precision="0" y="964" height="60" fontSize="11" width="190" display="hauteur max (cm)">hauteur-max-cm</monitor>
-    <monitor x="10" precision="0" y="1032" height="60" fontSize="11" width="190" display="graine utilisee">graine-utilisee</monitor>
-    <plot x="10" autoPlotX="true" yMax="100.0" autoPlotY="false" yAxis="energie" y="1100" xMin="0.0" height="180" legend="true" xMax="10.0" yMin="0.0" width="190" xAxis="mouvements" display="Energie des avant-bras"><setup></setup><update></update><pen interval="1.0" mode="0" display="main gauche" color="-11221820" legend="true"><setup></setup><update>plot energie-de "mg"</update></pen><pen interval="1.0" mode="0" display="main droite" color="-2674135" legend="true"><setup></setup><update>plot energie-de "md"</update></pen></plot>
-    <plot x="10" autoPlotX="true" yMax="1600.0" autoPlotY="true" yAxis="cm" y="1288" xMin="0.0" height="160" legend="false" xMax="10.0" yMin="0.0" width="190" xAxis="mouvements" display="Hauteur max atteinte"><setup></setup><update></update><pen interval="1.0" mode="0" display="hauteur" color="-16777216" legend="false"><setup></setup><update>plot hauteur-max-cm</update></pen></plot>
+    <view x="415" wrappingAllowedX="false" y="10" frameRate="30.0" minPycor="0" height="780" showTickCounter="true" patchSize="0.971357" fontSize="10" wrappingAllowedY="false" width="387" tickCounterLabel="mouvements" maxPycor="802" updateMode="0" maxPxcor="397" minPxcor="0"></view>
+    <note x="10" y="8" backgroundDark="0" fontSize="22" width="390" markdown="false" height="34" textColorDark="-13604770" textColorLight="-13604770" backgroundLight="0">EscalAgent</note>
+    <note x="10" y="42" backgroundDark="0" fontSize="11" width="390" markdown="false" height="20" textColorDark="-12171706" textColorLight="-12171706" backgroundLight="0">Un grimpeur (5 agents) sur le mur de l'Université du Mans</note>
+    <note x="10" y="70" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">1. Voie et simulation</note>
+    <chooser x="10" y="98" height="45" variable="voie-choisie" current="0" display="voie-choisie" width="190" sizeVersion="0"><choice type="string" value="lmu_rose_4c"></choice><choice type="string" value="lmu_vert_5a"></choice><choice type="string" value="lmu_jaune_5b+"></choice></chooser>
+    <slider x="210" step="1" y="96" max="1000" width="190" display="graine" height="50" min="0" direction="Horizontal" default="0" variable="graine"></slider>
+    <button x="10" y="152" height="38" disableUntilTicks="false" forever="false" kind="Observer" display="setup" width="125" sizeVersion="0">setup</button>
+    <button x="142" y="152" height="38" disableUntilTicks="false" forever="true" kind="Observer" display="go" width="125" sizeVersion="0">go</button>
+    <button x="274" y="152" height="38" disableUntilTicks="false" forever="false" kind="Observer" display="un mouvement" width="126" sizeVersion="0">go</button>
+    <note x="10" y="200" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">2. Physique (« génétique »)</note>
+    <slider x="10" step="1" y="228" max="200" width="190" display="taille-cm" height="50" min="150" direction="Horizontal" default="170" variable="taille-cm" units="cm"></slider>
+    <slider x="210" step="0.01" y="228" max="1.1" width="190" display="ape-index" height="50" min="0.9" direction="Horizontal" default="1.0" variable="ape-index"></slider>
+    <slider x="10" step="1" y="284" max="100" width="190" display="poids-kg" height="50" min="40" direction="Horizontal" default="65" variable="poids-kg" units="kg"></slider>
+    <slider x="210" step="1" y="284" max="80" width="190" display="force-main-kg" height="50" min="15" direction="Horizontal" default="45" variable="force-main-kg" units="kg"></slider>
+    <slider x="10" step="1" y="340" max="5" width="190" display="endurance" height="50" min="1" direction="Horizontal" default="3" variable="endurance"></slider>
+    <note x="210" y="342" backgroundDark="0" fontSize="10" width="190" markdown="false" height="46" textColorDark="-12171706" textColorLight="-12171706" backgroundLight="0">ape-index = envergure / taille ; force = charge tenue d'une main sur un bac</note>
+    <note x="10" y="398" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">3. Technique</note>
+    <slider x="10" step="0.05" y="426" max="1" width="190" display="lecture-voie" height="50" min="0" direction="Horizontal" default="0.8" variable="lecture-voie"></slider>
+    <slider x="210" step="0.05" y="426" max="1" width="190" display="technique-pieds" height="50" min="0" direction="Horizontal" default="0.5" variable="technique-pieds"></slider>
+    <switch x="10" y="482" height="40" on="false" variable="pieds-libres?" width="190" display="pieds-libres?"></switch>
+    <switch x="210" y="482" height="40" on="true" variable="montrer-cg?" width="190" display="montrer-cg?"></switch>
+    <note x="10" y="532" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">4. Résultats</note>
+    <monitor x="10" precision="0" y="560" height="60" fontSize="12" width="190" display="issue">issue</monitor>
+    <monitor x="210" precision="0" y="560" height="60" fontSize="12" width="190" display="hauteur max (cm)">hauteur-max-cm</monitor>
+    <monitor x="10" precision="0" y="626" height="60" fontSize="12" width="190" display="mouvements">ticks</monitor>
+    <monitor x="210" precision="0" y="626" height="60" fontSize="12" width="190" display="graine utilisée">graine-utilisee</monitor>
+    <plot x="817" autoPlotX="true" yMax="100" autoPlotY="false" yAxis="énergie" y="10" xMin="0.0" height="250" legend="true" xMax="10.0" yMin="0.0" width="330" xAxis="mouvements" display="Énergie des avant-bras"><setup></setup><update></update><pen interval="1.0" mode="0" display="main gauche" color="-12681614" legend="true"><setup></setup><update>plot energie-de "mg"</update></pen><pen interval="1.0" mode="0" display="main droite" color="-1342816" legend="true"><setup></setup><update>plot energie-de "md"</update></pen></plot>
+    <plot x="817" autoPlotX="true" yMax="1600" autoPlotY="true" yAxis="cm" y="270" xMin="0.0" height="230" legend="true" xMax="10.0" yMin="0.0" width="330" xAxis="mouvements" display="Hauteur atteinte"><setup></setup><update></update><pen interval="1.0" mode="0" display="hauteur max" color="-12171706" legend="true"><setup></setup><update>plot hauteur-max-cm</update></pen></plot>
+    <note x="817" y="512" backgroundDark="0" fontSize="11" width="330" markdown="false" height="150" textColorDark="-12171706" textColorLight="-12171706" backgroundLight="0">Lecture du mur
+• fond clair : mur vertical (adhérence possible)
+• fond plus sombre : zone en dévers
+• bande foncée en bas : tapis
+• couleur des prises = voie ; forme = type (bac, réglette, plat, pince, micro, mono)
+• cible noire et blanche : centre de gravité</note>
   </widgets>
   <info><![CDATA[## EscalAgent : un grimpeur sur le mur de l'Université du Mans
 
@@ -876,11 +900,22 @@ Après chaque mouvement, `verifier-invariants` arrête la simulation avec un mes
 ## Utilisation
 
 1. Ouvrir ce fichier depuis le dossier `model/` du dépôt (les chemins sont relatifs).
-2. Choisir la voie et les paramètres, puis **setup**.
+2. Panneau de gauche, de haut en bas :
+   - **1. Voie et simulation** : choisir la voie et la graine, puis **setup** ;
+   - **2. Physique** et **3. Technique** : régler le grimpeur avant **setup** ;
+   - **4. Résultats** : suivre l'issue, la hauteur, les mouvements et la graine utilisée.
 3. **go** : le grimpeur monte jusqu'à la fin (sommet, chute, blocage ou abandon). **un mouvement** : un seul tick.
-4. **zoom** = pixels par cm de mur ; **appliquer le zoom** redimensionne la vue sans recharger.
+4. Les courbes de droite suivent l'énergie des avant-bras et la hauteur atteinte.
 
-Affichage : forme de la prise = type, couleur = couleur de la voie. Fond gris = mur vertical (adhérence possible). Fond noir = zone en dévers.
+La vue s'ajuste pour que le mur entier tienne sur l'écran (environ 780 pixels de haut). Pour agrandir, utiliser le zoom de NetLogo (menu Zoom ou Ctrl/Cmd + et −).
+
+**Affichage**
+
+- Fond clair : mur vertical (adhérence possible). Fond plus sombre : zone en dévers. Bande foncée en bas : tapis.
+- Les prises ont la couleur de leur voie et une forme selon leur type.
+- Le grimpeur est vu de dos. Le corps dessiné (torse, tête, bras, jambes) suit les 5 agents sans rien changer aux règles. Les bras sont dessinés côté mur, puis les jambes, puis le torse et la tête : un bras qui passe devant le ventre ou devant le visage est donc caché, comme dans la réalité.
+- La cible noire et blanche montre le centre de gravité (interrupteur `montrer-cg?`).
+- Les formes sont générées par `outils/formes.py`. Pour modifier un dessin, modifier ce script et le relancer, plutôt que d'éditer les formes dans NetLogo.
 
 ## Hypothèses et limites
 
@@ -900,365 +935,112 @@ Affichage : forme de la prise = type, couleur = couleur de la voie. Fond gris = 
 ]]></info>
   <turtleShapes>
     <shape name="default" rotatable="true" editableColorIndex="0">
-      <polygon color="-1920102913" filled="true" marked="true">
-        <point x="150" y="5"></point>
-        <point x="40" y="250"></point>
-        <point x="150" y="205"></point>
-        <point x="260" y="250"></point>
-      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true"><point x="150" y="5"></point><point x="40" y="250"></point><point x="150" y="205"></point><point x="260" y="250"></point></polygon>
     </shape>
-    <shape name="articulation" rotatable="false" editableColorIndex="0">
-      <circle x="0" y="0" marked="false" color="255" diameter="300" filled="true"></circle>
-      <circle x="45" y="45" marked="true" color="-1920102913" diameter="210" filled="true"></circle>
+    <shape name="prise-jug" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true"><point x="279" y="160"></point><point x="283" y="178"></point><point x="277" y="195"></point><point x="265" y="210"></point><point x="249" y="223"></point><point x="231" y="233"></point><point x="212" y="242"></point><point x="192" y="248"></point><point x="171" y="251"></point><point x="150" y="249"></point><point x="130" y="246"></point><point x="111" y="242"></point><point x="90" y="239"></point><point x="67" y="235"></point><point x="45" y="227"></point><point x="29" y="213"></point><point x="21" y="196"></point><point x="23" y="177"></point><point x="29" y="160"></point><point x="37" y="145"></point><point x="42" y="130"></point><point x="48" y="115"></point><point x="57" y="101"></point><point x="70" y="88"></point><point x="87" y="78"></point><point x="107" y="70"></point><point x="128" y="64"></point><point x="150" y="59"></point><point x="173" y="59"></point><point x="196" y="64"></point><point x="215" y="75"></point><point x="228" y="89"></point><point x="237" y="105"></point><point x="245" y="118"></point><point x="256" y="131"></point><point x="269" y="144"></point></polygon>
+      <polygon color="-463105" filled="true" marked="false"><point x="220" y="87"></point><point x="219" y="89"></point><point x="216" y="90"></point><point x="211" y="92"></point><point x="204" y="94"></point><point x="195" y="96"></point><point x="185" y="97"></point><point x="174" y="99"></point><point x="163" y="100"></point><point x="151" y="101"></point><point x="138" y="102"></point><point x="127" y="102"></point><point x="116" y="102"></point><point x="106" y="102"></point><point x="97" y="102"></point><point x="90" y="101"></point><point x="85" y="100"></point><point x="81" y="98"></point><point x="80" y="97"></point><point x="81" y="95"></point><point x="84" y="94"></point><point x="89" y="92"></point><point x="96" y="90"></point><point x="105" y="88"></point><point x="115" y="87"></point><point x="126" y="85"></point><point x="137" y="84"></point><point x="149" y="83"></point><point x="162" y="82"></point><point x="173" y="82"></point><point x="184" y="82"></point><point x="194" y="82"></point><point x="203" y="82"></point><point x="210" y="83"></point><point x="215" y="84"></point><point x="219" y="86"></point></polygon>
+      <polygon color="-463105" filled="true" marked="false"><point x="119" y="178"></point><point x="119" y="180"></point><point x="119" y="181"></point><point x="118" y="183"></point><point x="116" y="185"></point><point x="114" y="187"></point><point x="112" y="189"></point><point x="109" y="191"></point><point x="106" y="192"></point><point x="103" y="193"></point><point x="100" y="195"></point><point x="96" y="195"></point><point x="93" y="196"></point><point x="90" y="196"></point><point x="88" y="196"></point><point x="85" y="195"></point><point x="83" y="194"></point><point x="82" y="193"></point><point x="81" y="192"></point><point x="81" y="190"></point><point x="81" y="189"></point><point x="82" y="187"></point><point x="84" y="185"></point><point x="86" y="183"></point><point x="88" y="181"></point><point x="91" y="179"></point><point x="94" y="178"></point><point x="97" y="177"></point><point x="100" y="175"></point><point x="104" y="175"></point><point x="107" y="174"></point><point x="110" y="174"></point><point x="112" y="174"></point><point x="115" y="175"></point><point x="117" y="176"></point><point x="118" y="177"></point></polygon>
+      <circle x="176" y="176" marked="false" color="1178352383" diameter="18" filled="true"></circle>
     </shape>
-    <shape name="circle" rotatable="false" editableColorIndex="0">
-      <circle x="0" y="0" marked="true" color="-1920102913" diameter="300" filled="true"></circle>
+    <shape name="prise-crimp" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true"><point x="288" y="150"></point><point x="292" y="160"></point><point x="289" y="169"></point><point x="278" y="178"></point><point x="260" y="186"></point><point x="239" y="191"></point><point x="216" y="194"></point><point x="194" y="197"></point><point x="173" y="199"></point><point x="150" y="201"></point><point x="127" y="201"></point><point x="104" y="199"></point><point x="83" y="195"></point><point x="66" y="189"></point><point x="52" y="182"></point><point x="41" y="174"></point><point x="31" y="167"></point><point x="20" y="159"></point><point x="12" y="150"></point><point x="8" y="140"></point><point x="11" y="131"></point><point x="22" y="122"></point><point x="40" y="114"></point><point x="61" y="109"></point><point x="84" y="106"></point><point x="106" y="103"></point><point x="127" y="101"></point><point x="150" y="99"></point><point x="173" y="99"></point><point x="196" y="101"></point><point x="217" y="105"></point><point x="234" y="111"></point><point x="248" y="118"></point><point x="259" y="126"></point><point x="269" y="133"></point><point x="280" y="141"></point></polygon>
+      <polygon color="1178352383" filled="true" marked="false"><point x="45" y="118"></point><point x="255" y="118"></point><point x="258" y="124"></point><point x="42" y="124"></point></polygon>
+      <polygon color="-463105" filled="true" marked="false"><point x="125" y="165"></point><point x="125" y="166"></point><point x="123" y="168"></point><point x="121" y="169"></point><point x="118" y="170"></point><point x="114" y="171"></point><point x="110" y="172"></point><point x="105" y="173"></point><point x="100" y="173"></point><point x="95" y="173"></point><point x="90" y="173"></point><point x="85" y="173"></point><point x="80" y="172"></point><point x="76" y="171"></point><point x="72" y="170"></point><point x="69" y="169"></point><point x="67" y="168"></point><point x="65" y="166"></point><point x="65" y="165"></point><point x="65" y="164"></point><point x="67" y="162"></point><point x="69" y="161"></point><point x="72" y="160"></point><point x="76" y="159"></point><point x="80" y="158"></point><point x="85" y="157"></point><point x="90" y="157"></point><point x="95" y="157"></point><point x="100" y="157"></point><point x="105" y="157"></point><point x="110" y="158"></point><point x="114" y="159"></point><point x="118" y="160"></point><point x="121" y="161"></point><point x="123" y="162"></point><point x="125" y="164"></point></polygon>
+      <circle x="192" y="150" marked="false" color="1178352383" diameter="16" filled="true"></circle>
     </shape>
-    <shape name="crimp" rotatable="false" editableColorIndex="0">
-      <polygon color="-1" filled="true" marked="false">
-        <point x="0" y="122"></point>
-        <point x="30" y="93"></point>
-        <point x="270" y="93"></point>
-        <point x="300" y="122"></point>
-        <point x="300" y="178"></point>
-        <point x="270" y="207"></point>
-        <point x="30" y="207"></point>
-        <point x="0" y="178"></point>
-      </polygon>
-      <polygon color="-1920102913" filled="true" marked="true">
-        <point x="15" y="125"></point>
-        <point x="45" y="100"></point>
-        <point x="255" y="100"></point>
-        <point x="285" y="125"></point>
-        <point x="285" y="175"></point>
-        <point x="255" y="200"></point>
-        <point x="45" y="200"></point>
-        <point x="15" y="175"></point>
-      </polygon>
-      <line endX="255" startY="122" marked="true" color="-1920102913" endY="122" startX="45"></line>
-      <line endX="240" startY="175" marked="true" color="-1920102913" endY="175" startX="60"></line>
+    <shape name="prise-sloper" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true"><point x="292" y="165"></point><point x="292" y="185"></point><point x="286" y="205"></point><point x="273" y="223"></point><point x="256" y="238"></point><point x="236" y="249"></point><point x="214" y="256"></point><point x="192" y="260"></point><point x="171" y="262"></point><point x="150" y="263"></point><point x="129" y="264"></point><point x="106" y="263"></point><point x="83" y="260"></point><point x="60" y="253"></point><point x="39" y="241"></point><point x="22" y="225"></point><point x="10" y="206"></point><point x="6" y="186"></point><point x="8" y="165"></point><point x="15" y="146"></point><point x="25" y="128"></point><point x="38" y="112"></point><point x="53" y="98"></point><point x="68" y="86"></point><point x="86" y="74"></point><point x="105" y="65"></point><point x="127" y="58"></point><point x="150" y="56"></point><point x="173" y="57"></point><point x="196" y="62"></point><point x="217" y="70"></point><point x="236" y="82"></point><point x="252" y="95"></point><point x="267" y="110"></point><point x="279" y="127"></point><point x="288" y="145"></point></polygon>
+      <polygon color="-463105" filled="true" marked="false"><point x="153" y="108"></point><point x="154" y="112"></point><point x="153" y="116"></point><point x="150" y="121"></point><point x="147" y="125"></point><point x="142" y="129"></point><point x="137" y="133"></point><point x="130" y="136"></point><point x="123" y="139"></point><point x="116" y="141"></point><point x="108" y="143"></point><point x="100" y="144"></point><point x="93" y="144"></point><point x="86" y="144"></point><point x="80" y="143"></point><point x="75" y="141"></point><point x="71" y="138"></point><point x="68" y="135"></point><point x="67" y="132"></point><point x="66" y="128"></point><point x="67" y="124"></point><point x="70" y="119"></point><point x="73" y="115"></point><point x="78" y="111"></point><point x="83" y="107"></point><point x="90" y="104"></point><point x="97" y="101"></point><point x="104" y="99"></point><point x="112" y="97"></point><point x="120" y="96"></point><point x="127" y="96"></point><point x="134" y="96"></point><point x="140" y="97"></point><point x="145" y="99"></point><point x="149" y="102"></point><point x="152" y="105"></point></polygon>
+      <circle x="140" y="175" marked="false" color="1178352383" diameter="20" filled="true"></circle>
     </shape>
-    <shape name="jib" rotatable="false" editableColorIndex="0">
-      <polygon color="-1" filled="true" marked="false">
-        <point x="150" y="41"></point>
-        <point x="213" y="145"></point>
-        <point x="236" y="220"></point>
-        <point x="208" y="258"></point>
-        <point x="92" y="258"></point>
-        <point x="64" y="220"></point>
-        <point x="87" y="145"></point>
-      </polygon>
-      <polygon color="-1920102913" filled="true" marked="true">
-        <point x="150" y="60"></point>
-        <point x="205" y="150"></point>
-        <point x="225" y="215"></point>
-        <point x="200" y="248"></point>
-        <point x="100" y="248"></point>
-        <point x="75" y="215"></point>
-        <point x="95" y="150"></point>
-      </polygon>
-      <circle x="130" y="170" marked="false" color="-1920102913" diameter="40" filled="true"></circle>
-      <circle x="144" y="184" marked="false" color="255" diameter="12" filled="true"></circle>
+    <shape name="prise-pinch" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true"><point x="215" y="150"></point><point x="216" y="174"></point><point x="213" y="198"></point><point x="207" y="219"></point><point x="200" y="237"></point><point x="190" y="251"></point><point x="181" y="261"></point><point x="170" y="268"></point><point x="160" y="273"></point><point x="150" y="276"></point><point x="139" y="276"></point><point x="129" y="272"></point><point x="119" y="264"></point><point x="109" y="252"></point><point x="102" y="235"></point><point x="96" y="215"></point><point x="93" y="193"></point><point x="91" y="172"></point><point x="91" y="150"></point><point x="92" y="128"></point><point x="93" y="107"></point><point x="96" y="85"></point><point x="101" y="63"></point><point x="107" y="44"></point><point x="116" y="28"></point><point x="127" y="17"></point><point x="139" y="13"></point><point x="150" y="16"></point><point x="161" y="23"></point><point x="170" y="34"></point><point x="178" y="47"></point><point x="186" y="60"></point><point x="193" y="74"></point><point x="200" y="89"></point><point x="207" y="107"></point><point x="212" y="127"></point></polygon>
+      <polygon color="-463105" filled="true" marked="false"><point x="140" y="105"></point><point x="140" y="112"></point><point x="139" y="119"></point><point x="138" y="125"></point><point x="137" y="131"></point><point x="136" y="136"></point><point x="134" y="140"></point><point x="132" y="143"></point><point x="130" y="144"></point><point x="128" y="145"></point><point x="126" y="144"></point><point x="124" y="143"></point><point x="122" y="140"></point><point x="120" y="136"></point><point x="119" y="131"></point><point x="118" y="125"></point><point x="117" y="119"></point><point x="116" y="112"></point><point x="116" y="105"></point><point x="116" y="98"></point><point x="117" y="91"></point><point x="118" y="85"></point><point x="119" y="79"></point><point x="120" y="74"></point><point x="122" y="70"></point><point x="124" y="67"></point><point x="126" y="66"></point><point x="128" y="65"></point><point x="130" y="66"></point><point x="132" y="67"></point><point x="134" y="70"></point><point x="136" y="74"></point><point x="137" y="79"></point><point x="138" y="85"></point><point x="139" y="91"></point><point x="140" y="98"></point></polygon>
+      <circle x="151" y="166" marked="false" color="1178352383" diameter="18" filled="true"></circle>
     </shape>
-    <shape name="jug" rotatable="false" editableColorIndex="0">
-      <polygon color="-1" filled="true" marked="false">
-        <point x="300" y="158"></point>
-        <point x="286" y="209"></point>
-        <point x="263" y="260"></point>
-        <point x="205" y="278"></point>
-        <point x="150" y="298"></point>
-        <point x="93" y="282"></point>
-        <point x="36" y="261"></point>
-        <point x="16" y="208"></point>
-        <point x="0" y="158"></point>
-        <point x="12" y="106"></point>
-        <point x="39" y="57"></point>
-        <point x="94" y="35"></point>
-        <point x="150" y="14"></point>
-        <point x="207" y="34"></point>
-        <point x="259" y="59"></point>
-        <point x="284" y="108"></point>
-      </polygon>
-      <polygon color="-1920102913" filled="true" marked="true">
-        <point x="288" y="158"></point>
-        <point x="271" y="203"></point>
-        <point x="250" y="249"></point>
-        <point x="199" y="265"></point>
-        <point x="150" y="283"></point>
-        <point x="99" y="269"></point>
-        <point x="48" y="250"></point>
-        <point x="30" y="203"></point>
-        <point x="12" y="158"></point>
-        <point x="26" y="112"></point>
-        <point x="50" y="68"></point>
-        <point x="100" y="48"></point>
-        <point x="150" y="29"></point>
-        <point x="201" y="47"></point>
-        <point x="248" y="70"></point>
-        <point x="270" y="113"></point>
-      </polygon>
-      <polygon color="-1920102913" filled="true" marked="false">
-        <point x="232" y="118"></point>
-        <point x="224" y="135"></point>
-        <point x="201" y="149"></point>
-        <point x="168" y="157"></point>
-        <point x="132" y="157"></point>
-        <point x="99" y="149"></point>
-        <point x="76" y="135"></point>
-        <point x="68" y="118"></point>
-        <point x="76" y="101"></point>
-        <point x="99" y="87"></point>
-        <point x="132" y="79"></point>
-        <point x="168" y="79"></point>
-        <point x="201" y="87"></point>
-        <point x="224" y="101"></point>
-      </polygon>
-      <polygon color="255" filled="true" marked="false">
-        <point x="201" y="118"></point>
-        <point x="196" y="129"></point>
-        <point x="182" y="137"></point>
-        <point x="161" y="142"></point>
-        <point x="139" y="142"></point>
-        <point x="118" y="137"></point>
-        <point x="104" y="129"></point>
-        <point x="99" y="118"></point>
-        <point x="104" y="107"></point>
-        <point x="118" y="99"></point>
-        <point x="139" y="94"></point>
-        <point x="161" y="94"></point>
-        <point x="182" y="99"></point>
-        <point x="196" y="107"></point>
-      </polygon>
+    <shape name="prise-jib" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true"><point x="248" y="150"></point><point x="250" y="163"></point><point x="248" y="176"></point><point x="240" y="188"></point><point x="228" y="198"></point><point x="212" y="205"></point><point x="196" y="209"></point><point x="180" y="211"></point><point x="165" y="212"></point><point x="150" y="213"></point><point x="135" y="214"></point><point x="118" y="214"></point><point x="101" y="212"></point><point x="84" y="208"></point><point x="70" y="199"></point><point x="60" y="188"></point><point x="55" y="176"></point><point x="54" y="162"></point><point x="58" y="150"></point><point x="63" y="139"></point><point x="69" y="128"></point><point x="76" y="118"></point><point x="82" y="108"></point><point x="90" y="98"></point><point x="101" y="88"></point><point x="115" y="79"></point><point x="132" y="74"></point><point x="150" y="73"></point><point x="168" y="76"></point><point x="183" y="83"></point><point x="196" y="91"></point><point x="207" y="100"></point><point x="216" y="109"></point><point x="224" y="118"></point><point x="233" y="128"></point><point x="241" y="138"></point></polygon>
+      <circle x="133" y="133" marked="false" color="1178352383" diameter="34" filled="true"></circle>
     </shape>
-    <shape name="main" rotatable="true" editableColorIndex="0">
-      <polygon color="-1920102913" filled="true" marked="true">
-        <point x="92" y="240"></point>
-        <point x="88" y="62"></point>
-        <point x="116" y="62"></point>
-        <point x="116" y="140"></point>
-        <point x="121" y="140"></point>
-        <point x="121" y="32"></point>
-        <point x="147" y="32"></point>
-        <point x="147" y="140"></point>
-        <point x="153" y="140"></point>
-        <point x="153" y="38"></point>
-        <point x="179" y="38"></point>
-        <point x="179" y="140"></point>
-        <point x="184" y="140"></point>
-        <point x="184" y="56"></point>
-        <point x="210" y="56"></point>
-        <point x="210" y="240"></point>
-      </polygon>
-      <polygon color="255" filled="false" marked="false">
-        <point x="92" y="240"></point>
-        <point x="88" y="62"></point>
-        <point x="116" y="62"></point>
-        <point x="116" y="140"></point>
-        <point x="121" y="140"></point>
-        <point x="121" y="32"></point>
-        <point x="147" y="32"></point>
-        <point x="147" y="140"></point>
-        <point x="153" y="140"></point>
-        <point x="153" y="38"></point>
-        <point x="179" y="38"></point>
-        <point x="179" y="140"></point>
-        <point x="184" y="140"></point>
-        <point x="184" y="56"></point>
-        <point x="210" y="56"></point>
-        <point x="210" y="240"></point>
-      </polygon>
-      <polygon color="-1920102913" filled="true" marked="true">
-        <point x="92" y="205"></point>
-        <point x="42" y="165"></point>
-        <point x="60" y="135"></point>
-        <point x="102" y="170"></point>
-      </polygon>
-      <polygon color="255" filled="false" marked="false">
-        <point x="92" y="205"></point>
-        <point x="42" y="165"></point>
-        <point x="60" y="135"></point>
-        <point x="102" y="170"></point>
-      </polygon>
+    <shape name="prise-mono" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true"><point x="260" y="150"></point><point x="263" y="168"></point><point x="259" y="186"></point><point x="250" y="203"></point><point x="236" y="216"></point><point x="219" y="225"></point><point x="202" y="232"></point><point x="185" y="238"></point><point x="168" y="245"></point><point x="150" y="250"></point><point x="130" y="252"></point><point x="110" y="250"></point><point x="92" y="241"></point><point x="78" y="228"></point><point x="67" y="213"></point><point x="60" y="197"></point><point x="53" y="182"></point><point x="46" y="167"></point><point x="40" y="150"></point><point x="37" y="132"></point><point x="41" y="114"></point><point x="50" y="97"></point><point x="64" y="84"></point><point x="81" y="75"></point><point x="98" y="68"></point><point x="115" y="62"></point><point x="132" y="55"></point><point x="150" y="50"></point><point x="170" y="48"></point><point x="190" y="50"></point><point x="208" y="59"></point><point x="222" y="72"></point><point x="233" y="87"></point><point x="240" y="103"></point><point x="247" y="118"></point><point x="254" y="133"></point></polygon>
+      <circle x="120" y="110" marked="false" color="1178352383" diameter="60" filled="true"></circle>
+      <circle x="182" y="197" marked="false" color="1178352383" diameter="16" filled="true"></circle>
     </shape>
-    <shape name="mono" rotatable="false" editableColorIndex="0">
-      <polygon color="-1" filled="true" marked="false">
-        <point x="32" y="77"></point>
-        <point x="77" y="32"></point>
-        <point x="223" y="32"></point>
-        <point x="268" y="77"></point>
-        <point x="268" y="223"></point>
-        <point x="223" y="268"></point>
-        <point x="77" y="268"></point>
-        <point x="32" y="223"></point>
-      </polygon>
-      <polygon color="-1920102913" filled="true" marked="true">
-        <point x="45" y="85"></point>
-        <point x="85" y="45"></point>
-        <point x="215" y="45"></point>
-        <point x="255" y="85"></point>
-        <point x="255" y="215"></point>
-        <point x="215" y="255"></point>
-        <point x="85" y="255"></point>
-        <point x="45" y="215"></point>
-      </polygon>
-      <circle x="108" y="108" marked="false" color="-1920102913" diameter="84" filled="true"></circle>
-      <circle x="118" y="118" marked="false" color="255" diameter="64" filled="true"></circle>
+    <shape name="grimpeur-torse" rotatable="false" editableColorIndex="0">
+      <polygon color="-931897089" filled="true" marked="false"><point x="66" y="222"></point><point x="63" y="227"></point><point x="61" y="262"></point><point x="62" y="266"></point><point x="65" y="268"></point><point x="180" y="269"></point><point x="181" y="292"></point><point x="185" y="296"></point><point x="232" y="297"></point><point x="237" y="294"></point><point x="239" y="290"></point><point x="239" y="262"></point><point x="237" y="227"></point><point x="234" y="222"></point><point x="239" y="123"></point><point x="257" y="99"></point><point x="259" y="95"></point><point x="254" y="52"></point><point x="229" y="27"></point><point x="225" y="25"></point><point x="174" y="25"></point><point x="173" y="-1"></point><point x="170" y="-5"></point><point x="166" y="-7"></point><point x="133" y="-7"></point><point x="129" y="-5"></point><point x="127" y="-2"></point><point x="126" y="25"></point><point x="73" y="25"></point><point x="47" y="51"></point><point x="45" y="54"></point><point x="41" y="96"></point><point x="43" y="99"></point><point x="61" y="123"></point></polygon>
+      <polygon color="-847225601" filled="true" marked="false"><point x="134" y="0"></point><point x="166" y="0"></point><point x="168" y="45"></point><point x="132" y="45"></point></polygon>
+      <polygon color="-139815169" filled="true" marked="false"><point x="52" y="55"></point><point x="75" y="32"></point><point x="225" y="32"></point><point x="248" y="55"></point><point x="252" y="95"></point><point x="232" y="120"></point><point x="226" y="232"></point><point x="74" y="232"></point><point x="68" y="120"></point><point x="48" y="95"></point></polygon>
+      <polygon color="-1" filled="true" marked="false"><point x="118" y="70"></point><point x="122" y="66"></point><point x="130" y="110"></point><point x="126" y="112"></point></polygon>
+      <polygon color="-1" filled="true" marked="false"><point x="182" y="150"></point><point x="186" y="148"></point><point x="196" y="178"></point><point x="192" y="180"></point></polygon>
+      <polygon color="1446392575" filled="true" marked="false"><point x="70" y="228"></point><point x="230" y="228"></point><point x="232" y="262"></point><point x="68" y="262"></point></polygon>
+      <polygon color="2126033663" filled="true" marked="false"><point x="186" y="232"></point><point x="230" y="232"></point><point x="232" y="290"></point><point x="188" y="290"></point></polygon>
+      <polygon color="1446392575" filled="true" marked="false"><point x="189" y="244"></point><point x="229" y="244"></point><point x="229" y="250"></point><point x="189" y="250"></point></polygon>
     </shape>
-    <shape name="pied" rotatable="true" editableColorIndex="0">
-      <polygon color="-1920102913" filled="true" marked="true">
-        <point x="108" y="262"></point>
-        <point x="192" y="262"></point>
-        <point x="202" y="200"></point>
-        <point x="206" y="112"></point>
-        <point x="186" y="52"></point>
-        <point x="150" y="30"></point>
-        <point x="114" y="52"></point>
-        <point x="94" y="112"></point>
-        <point x="98" y="200"></point>
-      </polygon>
-      <polygon color="255" filled="false" marked="false">
-        <point x="108" y="262"></point>
-        <point x="192" y="262"></point>
-        <point x="202" y="200"></point>
-        <point x="206" y="112"></point>
-        <point x="186" y="52"></point>
-        <point x="150" y="30"></point>
-        <point x="114" y="52"></point>
-        <point x="94" y="112"></point>
-        <point x="98" y="200"></point>
-      </polygon>
-      <polygon color="-1" filled="true" marked="false">
-        <point x="114" y="52"></point>
-        <point x="150" y="30"></point>
-        <point x="186" y="52"></point>
-        <point x="196" y="90"></point>
-        <point x="104" y="90"></point>
-      </polygon>
-      <polygon color="255" filled="false" marked="false">
-        <point x="114" y="52"></point>
-        <point x="150" y="30"></point>
-        <point x="186" y="52"></point>
-        <point x="196" y="90"></point>
-        <point x="104" y="90"></point>
-      </polygon>
+    <shape name="grimpeur-tete" rotatable="false" editableColorIndex="0">
+      <polygon color="756685055" filled="true" marked="false"><point x="67" y="139"></point><point x="58" y="143"></point><point x="52" y="152"></point><point x="50" y="162"></point><point x="54" y="172"></point><point x="60" y="178"></point><point x="68" y="182"></point><point x="76" y="200"></point><point x="85" y="212"></point><point x="108" y="232"></point><point x="121" y="240"></point><point x="134" y="247"></point><point x="149" y="250"></point><point x="166" y="247"></point><point x="179" y="240"></point><point x="192" y="232"></point><point x="214" y="213"></point><point x="224" y="200"></point><point x="232" y="182"></point><point x="244" y="175"></point><point x="248" y="170"></point><point x="250" y="162"></point><point x="249" y="154"></point><point x="246" y="148"></point><point x="240" y="142"></point><point x="233" y="139"></point><point x="228" y="117"></point><point x="217" y="88"></point><point x="207" y="75"></point><point x="193" y="63"></point><point x="179" y="58"></point><point x="165" y="56"></point><point x="136" y="56"></point><point x="121" y="58"></point><point x="106" y="64"></point><point x="94" y="74"></point><point x="83" y="88"></point><point x="72" y="117"></point></polygon>
+      <circle x="55" y="143" marked="false" color="-847225601" diameter="34" filled="true"></circle>
+      <circle x="211" y="143" marked="false" color="-847225601" diameter="34" filled="true"></circle>
+      <polygon color="1210722047" filled="true" marked="false"><point x="230" y="150"></point><point x="231" y="166"></point><point x="227" y="182"></point><point x="220" y="197"></point><point x="211" y="209"></point><point x="200" y="218"></point><point x="189" y="228"></point><point x="177" y="236"></point><point x="164" y="242"></point><point x="150" y="245"></point><point x="136" y="242"></point><point x="123" y="236"></point><point x="111" y="228"></point><point x="100" y="218"></point><point x="89" y="209"></point><point x="80" y="197"></point><point x="73" y="182"></point><point x="69" y="166"></point><point x="70" y="150"></point><point x="73" y="134"></point><point x="77" y="119"></point><point x="82" y="105"></point><point x="88" y="90"></point><point x="97" y="78"></point><point x="109" y="68"></point><point x="122" y="63"></point><point x="136" y="61"></point><point x="150" y="61"></point><point x="164" y="61"></point><point x="178" y="63"></point><point x="191" y="68"></point><point x="203" y="78"></point><point x="212" y="90"></point><point x="218" y="105"></point><point x="223" y="119"></point><point x="227" y="134"></point></polygon>
+      <polygon color="1614558975" filled="true" marked="false"><point x="110" y="90"></point><point x="116" y="86"></point><point x="130" y="130"></point><point x="124" y="132"></point></polygon>
     </shape>
-    <shape name="pinch" rotatable="false" editableColorIndex="0">
-      <polygon color="-1" filled="true" marked="false">
-        <point x="111" y="0"></point>
-        <point x="189" y="0"></point>
-        <point x="223" y="32"></point>
-        <point x="223" y="268"></point>
-        <point x="189" y="300"></point>
-        <point x="111" y="300"></point>
-        <point x="77" y="268"></point>
-        <point x="77" y="32"></point>
-      </polygon>
-      <polygon color="-1920102913" filled="true" marked="true">
-        <point x="115" y="15"></point>
-        <point x="185" y="15"></point>
-        <point x="215" y="45"></point>
-        <point x="215" y="255"></point>
-        <point x="185" y="285"></point>
-        <point x="115" y="285"></point>
-        <point x="85" y="255"></point>
-        <point x="85" y="45"></point>
-      </polygon>
-      <line endX="125" startY="55" marked="true" color="-1920102913" endY="245" startX="125"></line>
-      <line endX="175" startY="55" marked="true" color="-1920102913" endY="245" startX="175"></line>
-      <line endX="200" startY="50" marked="true" color="-1920102913" endY="50" startX="100"></line>
+    <shape name="grimpeur-bras" rotatable="true" editableColorIndex="0">
+      <polygon color="-931897089" filled="true" marked="false"><point x="117" y="122"></point><point x="122" y="264"></point><point x="127" y="272"></point><point x="134" y="279"></point><point x="141" y="283"></point><point x="149" y="284"></point><point x="159" y="283"></point><point x="167" y="279"></point><point x="173" y="272"></point><point x="178" y="264"></point><point x="179" y="256"></point><point x="183" y="122"></point><point x="187" y="120"></point><point x="189" y="116"></point><point x="191" y="43"></point><point x="190" y="21"></point><point x="187" y="19"></point><point x="182" y="18"></point><point x="176" y="11"></point><point x="166" y="5"></point><point x="154" y="2"></point><point x="138" y="4"></point><point x="128" y="9"></point><point x="118" y="18"></point><point x="113" y="19"></point><point x="109" y="22"></point><point x="111" y="116"></point><point x="113" y="120"></point></polygon>
+      <polygon color="-847225601" filled="true" marked="false"><point x="178" y="45"></point><point x="177" y="36"></point><point x="173" y="29"></point><point x="166" y="22"></point><point x="159" y="18"></point><point x="150" y="17"></point><point x="141" y="18"></point><point x="134" y="22"></point><point x="127" y="29"></point><point x="123" y="36"></point><point x="122" y="45"></point><point x="128" y="255"></point><point x="129" y="262"></point><point x="132" y="268"></point><point x="137" y="273"></point><point x="143" y="276"></point><point x="150" y="277"></point><point x="157" y="276"></point><point x="163" y="273"></point><point x="168" y="268"></point><point x="171" y="262"></point><point x="172" y="255"></point></polygon>
+      <polygon color="-325548801" filled="true" marked="false"><point x="116" y="25"></point><point x="184" y="25"></point><point x="182" y="115"></point><point x="118" y="115"></point></polygon>
+      <circle x="116" y="9" marked="false" color="-325548801" diameter="68" filled="true"></circle>
     </shape>
-    <shape name="sloper" rotatable="false" editableColorIndex="0">
-      <polygon color="-1" filled="true" marked="false">
-        <point x="300" y="255"></point>
-        <point x="299" y="205"></point>
-        <point x="283" y="159"></point>
-        <point x="259" y="119"></point>
-        <point x="227" y="88"></point>
-        <point x="190" y="69"></point>
-        <point x="150" y="63"></point>
-        <point x="110" y="69"></point>
-        <point x="73" y="88"></point>
-        <point x="41" y="119"></point>
-        <point x="17" y="159"></point>
-        <point x="1" y="205"></point>
-        <point x="0" y="255"></point>
-      </polygon>
-      <polygon color="-1920102913" filled="true" marked="true">
-        <point x="290" y="245"></point>
-        <point x="285" y="200"></point>
-        <point x="271" y="158"></point>
-        <point x="249" y="121"></point>
-        <point x="220" y="93"></point>
-        <point x="186" y="76"></point>
-        <point x="150" y="70"></point>
-        <point x="114" y="76"></point>
-        <point x="80" y="93"></point>
-        <point x="51" y="121"></point>
-        <point x="29" y="158"></point>
-        <point x="15" y="200"></point>
-        <point x="10" y="245"></point>
-      </polygon>
-      <line endX="229" startY="190" marked="true" color="-1920102913" endY="159" startX="245"></line>
-      <line endX="206" startY="159" marked="true" color="-1920102913" endY="135" startX="229"></line>
-      <line endX="179" startY="135" marked="true" color="-1920102913" endY="120" startX="206"></line>
-      <line endX="150" startY="120" marked="true" color="-1920102913" endY="115" startX="179"></line>
-      <line endX="121" startY="115" marked="true" color="-1920102913" endY="120" startX="150"></line>
-      <line endX="94" startY="120" marked="true" color="-1920102913" endY="135" startX="121"></line>
-      <line endX="71" startY="135" marked="true" color="-1920102913" endY="159" startX="94"></line>
-      <line endX="55" startY="159" marked="true" color="-1920102913" endY="190" startX="71"></line>
-      <line endX="196" startY="205" marked="true" color="-1920102913" endY="188" startX="206"></line>
-      <line endX="182" startY="188" marked="true" color="-1920102913" endY="176" startX="196"></line>
-      <line endX="167" startY="176" marked="true" color="-1920102913" endY="168" startX="182"></line>
-      <line endX="150" startY="168" marked="true" color="-1920102913" endY="165" startX="167"></line>
-      <line endX="133" startY="165" marked="true" color="-1920102913" endY="168" startX="150"></line>
-      <line endX="118" startY="168" marked="true" color="-1920102913" endY="176" startX="133"></line>
-      <line endX="104" startY="176" marked="true" color="-1920102913" endY="188" startX="118"></line>
-      <line endX="94" startY="188" marked="true" color="-1920102913" endY="205" startX="104"></line>
+    <shape name="grimpeur-avant-bras" rotatable="true" editableColorIndex="0">
+      <polygon color="-1772864769" filled="true" marked="false"><point x="177" y="166"></point><point x="179" y="161"></point><point x="178" y="116"></point><point x="180" y="45"></point><point x="179" y="36"></point><point x="175" y="27"></point><point x="167" y="20"></point><point x="159" y="16"></point><point x="151" y="15"></point><point x="141" y="16"></point><point x="132" y="20"></point><point x="125" y="27"></point><point x="121" y="36"></point><point x="120" y="45"></point><point x="125" y="255"></point><point x="129" y="270"></point><point x="135" y="276"></point><point x="142" y="279"></point><point x="151" y="280"></point><point x="164" y="276"></point><point x="171" y="270"></point><point x="174" y="263"></point></polygon>
+      <polygon color="-847225601" filled="true" marked="false"><point x="173" y="45"></point><point x="172" y="38"></point><point x="169" y="31"></point><point x="164" y="26"></point><point x="157" y="23"></point><point x="150" y="22"></point><point x="143" y="23"></point><point x="136" y="26"></point><point x="131" y="31"></point><point x="128" y="38"></point><point x="127" y="45"></point><point x="132" y="255"></point><point x="133" y="261"></point><point x="135" y="266"></point><point x="139" y="270"></point><point x="144" y="272"></point><point x="150" y="273"></point><point x="156" y="272"></point><point x="161" y="270"></point><point x="165" y="266"></point><point x="167" y="261"></point><point x="168" y="255"></point></polygon>
+      <polygon color="-1301788417" filled="true" marked="false"><point x="172" y="120"></point><point x="172" y="119"></point><point x="171" y="118"></point><point x="170" y="117"></point><point x="169" y="116"></point><point x="168" y="116"></point><point x="167" y="116"></point><point x="166" y="117"></point><point x="165" y="118"></point><point x="164" y="119"></point><point x="164" y="120"></point><point x="164" y="160"></point><point x="164" y="161"></point><point x="165" y="162"></point><point x="166" y="163"></point><point x="167" y="164"></point><point x="168" y="164"></point><point x="169" y="164"></point><point x="170" y="163"></point><point x="171" y="162"></point><point x="172" y="161"></point><point x="172" y="160"></point></polygon>
     </shape>
-    <shape name="torse" rotatable="false" editableColorIndex="0">
-      <polygon color="-1920102913" filled="true" marked="true">
-        <point x="132" y="60"></point>
-        <point x="168" y="60"></point>
-        <point x="172" y="86"></point>
-        <point x="128" y="86"></point>
-      </polygon>
-      <polygon color="255" filled="false" marked="false">
-        <point x="132" y="60"></point>
-        <point x="168" y="60"></point>
-        <point x="172" y="86"></point>
-        <point x="128" y="86"></point>
-      </polygon>
-      <polygon color="-1920102913" filled="true" marked="true">
-        <point x="82" y="80"></point>
-        <point x="218" y="80"></point>
-        <point x="198" y="238"></point>
-        <point x="102" y="238"></point>
-      </polygon>
-      <polygon color="255" filled="false" marked="false">
-        <point x="82" y="80"></point>
-        <point x="218" y="80"></point>
-        <point x="198" y="238"></point>
-        <point x="102" y="238"></point>
-      </polygon>
-      <circle x="120" y="6" marked="false" color="-1" diameter="60" filled="true"></circle>
-      <circle x="120" y="6" marked="false" color="255" diameter="60" filled="false"></circle>
+    <shape name="grimpeur-main" rotatable="true" editableColorIndex="0">
+      <polygon color="-1772864769" filled="true" marked="false"><point x="81" y="128"></point><point x="74" y="144"></point><point x="71" y="159"></point><point x="72" y="175"></point><point x="75" y="190"></point><point x="84" y="217"></point><point x="91" y="230"></point><point x="99" y="243"></point><point x="110" y="253"></point><point x="122" y="261"></point><point x="136" y="264"></point><point x="151" y="263"></point><point x="164" y="260"></point><point x="187" y="249"></point><point x="200" y="242"></point><point x="210" y="232"></point><point x="220" y="220"></point><point x="226" y="206"></point><point x="229" y="190"></point><point x="228" y="175"></point><point x="225" y="160"></point><point x="216" y="133"></point><point x="220" y="121"></point><point x="220" y="69"></point><point x="216" y="58"></point><point x="211" y="53"></point><point x="199" y="49"></point><point x="186" y="53"></point><point x="183" y="46"></point><point x="179" y="41"></point><point x="166" y="37"></point><point x="158" y="39"></point><point x="150" y="45"></point><point x="140" y="38"></point><point x="133" y="37"></point><point x="127" y="38"></point><point x="117" y="45"></point><point x="113" y="53"></point><point x="100" y="49"></point><point x="88" y="53"></point><point x="83" y="58"></point><point x="79" y="69"></point><point x="79" y="120"></point></polygon>
+      <polygon color="-847225601" filled="true" marked="false"><point x="222" y="175"></point><point x="223" y="190"></point><point x="220" y="204"></point><point x="215" y="217"></point><point x="206" y="228"></point><point x="196" y="237"></point><point x="185" y="244"></point><point x="174" y="249"></point><point x="162" y="254"></point><point x="150" y="257"></point><point x="137" y="258"></point><point x="124" y="255"></point><point x="113" y="248"></point><point x="103" y="239"></point><point x="96" y="227"></point><point x="90" y="215"></point><point x="85" y="202"></point><point x="81" y="189"></point><point x="78" y="175"></point><point x="77" y="160"></point><point x="80" y="146"></point><point x="85" y="133"></point><point x="94" y="122"></point><point x="104" y="113"></point><point x="115" y="106"></point><point x="126" y="101"></point><point x="138" y="96"></point><point x="150" y="93"></point><point x="163" y="92"></point><point x="176" y="95"></point><point x="187" y="102"></point><point x="197" y="111"></point><point x="204" y="123"></point><point x="210" y="135"></point><point x="215" y="148"></point><point x="219" y="161"></point></polygon>
+      <polygon color="-847225601" filled="true" marked="false"><point x="115" y="70"></point><point x="114" y="65"></point><point x="112" y="61"></point><point x="109" y="58"></point><point x="105" y="56"></point><point x="100" y="55"></point><point x="95" y="56"></point><point x="91" y="58"></point><point x="88" y="61"></point><point x="86" y="65"></point><point x="85" y="70"></point><point x="85" y="120"></point><point x="86" y="125"></point><point x="88" y="129"></point><point x="91" y="132"></point><point x="95" y="134"></point><point x="100" y="135"></point><point x="105" y="134"></point><point x="109" y="132"></point><point x="112" y="129"></point><point x="114" y="125"></point><point x="115" y="120"></point></polygon>
+      <polygon color="-847225601" filled="true" marked="false"><point x="148" y="58"></point><point x="147" y="53"></point><point x="145" y="49"></point><point x="142" y="46"></point><point x="138" y="44"></point><point x="133" y="43"></point><point x="128" y="44"></point><point x="124" y="46"></point><point x="121" y="49"></point><point x="119" y="53"></point><point x="118" y="58"></point><point x="118" y="115"></point><point x="119" y="120"></point><point x="121" y="124"></point><point x="124" y="127"></point><point x="128" y="129"></point><point x="133" y="130"></point><point x="138" y="129"></point><point x="142" y="127"></point><point x="145" y="124"></point><point x="147" y="120"></point><point x="148" y="115"></point></polygon>
+      <polygon color="-847225601" filled="true" marked="false"><point x="181" y="58"></point><point x="180" y="53"></point><point x="178" y="49"></point><point x="175" y="46"></point><point x="171" y="44"></point><point x="166" y="43"></point><point x="161" y="44"></point><point x="157" y="46"></point><point x="154" y="49"></point><point x="152" y="53"></point><point x="151" y="58"></point><point x="151" y="115"></point><point x="152" y="120"></point><point x="154" y="124"></point><point x="157" y="127"></point><point x="161" y="129"></point><point x="166" y="130"></point><point x="171" y="129"></point><point x="175" y="127"></point><point x="178" y="124"></point><point x="180" y="120"></point><point x="181" y="115"></point></polygon>
+      <polygon color="-847225601" filled="true" marked="false"><point x="214" y="70"></point><point x="213" y="65"></point><point x="211" y="61"></point><point x="208" y="58"></point><point x="204" y="56"></point><point x="199" y="55"></point><point x="194" y="56"></point><point x="190" y="58"></point><point x="187" y="61"></point><point x="185" y="65"></point><point x="184" y="70"></point><point x="184" y="120"></point><point x="185" y="125"></point><point x="187" y="129"></point><point x="190" y="132"></point><point x="194" y="134"></point><point x="199" y="135"></point><point x="204" y="134"></point><point x="208" y="132"></point><point x="211" y="129"></point><point x="213" y="125"></point><point x="214" y="120"></point></polygon>
+      <polygon color="-1301788417" filled="true" marked="false"><point x="110" y="125"></point><point x="190" y="125"></point><point x="190" y="131"></point><point x="110" y="131"></point></polygon>
+    </shape>
+    <shape name="grimpeur-cuisse" rotatable="true" editableColorIndex="0">
+      <polygon color="609504511" filled="true" marked="false"><point x="106" y="64"></point><point x="103" y="70"></point><point x="104" y="93"></point><point x="107" y="98"></point><point x="114" y="265"></point><point x="121" y="278"></point><point x="128" y="285"></point><point x="138" y="290"></point><point x="150" y="292"></point><point x="160" y="291"></point><point x="172" y="285"></point><point x="179" y="278"></point><point x="186" y="265"></point><point x="193" y="98"></point><point x="196" y="93"></point><point x="197" y="70"></point><point x="194" y="64"></point><point x="195" y="45"></point><point x="193" y="31"></point><point x="186" y="18"></point><point x="176" y="9"></point><point x="165" y="3"></point><point x="150" y="0"></point><point x="136" y="2"></point><point x="123" y="9"></point><point x="114" y="19"></point><point x="108" y="30"></point><point x="105" y="45"></point></polygon>
+      <polygon color="1048474367" filled="true" marked="false"><point x="188" y="45"></point><point x="186" y="33"></point><point x="181" y="23"></point><point x="172" y="14"></point><point x="162" y="9"></point><point x="150" y="7"></point><point x="138" y="9"></point><point x="128" y="14"></point><point x="119" y="23"></point><point x="114" y="33"></point><point x="112" y="45"></point><point x="120" y="255"></point><point x="121" y="264"></point><point x="126" y="273"></point><point x="132" y="279"></point><point x="141" y="284"></point><point x="150" y="285"></point><point x="159" y="284"></point><point x="168" y="279"></point><point x="174" y="273"></point><point x="179" y="264"></point><point x="180" y="255"></point></polygon>
+      <polygon color="1446392575" filled="true" marked="false"><point x="110" y="70"></point><point x="190" y="70"></point><point x="189" y="92"></point><point x="111" y="92"></point></polygon>
+      <polygon color="812146431" filled="true" marked="false"><point x="174" y="130"></point><point x="174" y="129"></point><point x="173" y="128"></point><point x="172" y="127"></point><point x="171" y="126"></point><point x="170" y="126"></point><point x="169" y="126"></point><point x="168" y="127"></point><point x="167" y="128"></point><point x="166" y="129"></point><point x="166" y="130"></point><point x="166" y="210"></point><point x="166" y="211"></point><point x="167" y="212"></point><point x="168" y="213"></point><point x="169" y="214"></point><point x="170" y="214"></point><point x="171" y="214"></point><point x="172" y="213"></point><point x="173" y="212"></point><point x="174" y="211"></point><point x="174" y="210"></point></polygon>
+    </shape>
+    <shape name="grimpeur-mollet" rotatable="true" editableColorIndex="0">
+      <polygon color="609504511" filled="true" marked="false"><point x="187" y="34"></point><point x="182" y="22"></point><point x="173" y="13"></point><point x="162" y="8"></point><point x="149" y="6"></point><point x="138" y="8"></point><point x="126" y="14"></point><point x="118" y="23"></point><point x="113" y="33"></point><point x="111" y="44"></point><point x="114" y="121"></point><point x="115" y="131"></point><point x="120" y="138"></point><point x="124" y="256"></point><point x="125" y="263"></point><point x="130" y="271"></point><point x="141" y="279"></point><point x="149" y="281"></point><point x="158" y="280"></point><point x="166" y="275"></point><point x="174" y="264"></point><point x="176" y="256"></point><point x="180" y="138"></point><point x="185" y="131"></point><point x="186" y="120"></point><point x="189" y="45"></point></polygon>
+      <polygon color="-847225601" filled="true" marked="false"><point x="177" y="45"></point><point x="176" y="37"></point><point x="172" y="29"></point><point x="166" y="23"></point><point x="158" y="19"></point><point x="150" y="18"></point><point x="142" y="19"></point><point x="134" y="23"></point><point x="128" y="29"></point><point x="124" y="37"></point><point x="123" y="45"></point><point x="131" y="255"></point><point x="132" y="261"></point><point x="135" y="266"></point><point x="139" y="270"></point><point x="144" y="273"></point><point x="150" y="274"></point><point x="156" y="273"></point><point x="161" y="270"></point><point x="165" y="266"></point><point x="168" y="261"></point><point x="169" y="255"></point></polygon>
+      <polygon color="1048474367" filled="true" marked="false"><point x="182" y="45"></point><point x="180" y="35"></point><point x="176" y="26"></point><point x="169" y="19"></point><point x="160" y="15"></point><point x="150" y="13"></point><point x="140" y="15"></point><point x="131" y="19"></point><point x="124" y="26"></point><point x="120" y="35"></point><point x="118" y="45"></point><point x="121" y="120"></point><point x="122" y="129"></point><point x="127" y="137"></point><point x="133" y="143"></point><point x="141" y="148"></point><point x="150" y="149"></point><point x="159" y="148"></point><point x="167" y="143"></point><point x="173" y="137"></point><point x="178" y="129"></point><point x="179" y="120"></point></polygon>
+    </shape>
+    <shape name="grimpeur-chausson-g" rotatable="false" editableColorIndex="0">
+      <polygon color="1013475583" filled="true" marked="false"><point x="98" y="126"></point><point x="41" y="157"></point><point x="27" y="186"></point><point x="47" y="209"></point><point x="190" y="210"></point><point x="194" y="208"></point><point x="212" y="188"></point><point x="210" y="139"></point><point x="200" y="108"></point><point x="197" y="106"></point><point x="149" y="100"></point></polygon>
+      <polygon color="2058925311" filled="true" marked="false"><point x="195" y="110"></point><point x="150" y="105"></point><point x="100" y="130"></point><point x="45" y="160"></point><point x="32" y="185"></point><point x="50" y="200"></point><point x="190" y="200"></point><point x="208" y="185"></point><point x="205" y="140"></point></polygon>
+      <polygon color="979132671" filled="true" marked="false"><point x="208" y="185"></point><point x="32" y="185"></point><point x="50" y="205"></point><point x="190" y="205"></point></polygon>
+      <circle x="173" y="113" marked="false" color="979132671" diameter="14" filled="true"></circle>
+    </shape>
+    <shape name="grimpeur-chausson-d" rotatable="false" editableColorIndex="0">
+      <polygon color="1013475583" filled="true" marked="false"><point x="202" y="126"></point><point x="151" y="100"></point><point x="103" y="106"></point><point x="100" y="108"></point><point x="90" y="139"></point><point x="88" y="188"></point><point x="106" y="208"></point><point x="110" y="210"></point><point x="253" y="209"></point><point x="273" y="186"></point><point x="259" y="157"></point></polygon>
+      <polygon color="2058925311" filled="true" marked="false"><point x="105" y="110"></point><point x="150" y="105"></point><point x="200" y="130"></point><point x="255" y="160"></point><point x="268" y="185"></point><point x="250" y="200"></point><point x="110" y="200"></point><point x="92" y="185"></point><point x="95" y="140"></point></polygon>
+      <polygon color="979132671" filled="true" marked="false"><point x="92" y="185"></point><point x="268" y="185"></point><point x="250" y="205"></point><point x="110" y="205"></point></polygon>
+      <circle x="113" y="113" marked="false" color="979132671" diameter="14" filled="true"></circle>
+    </shape>
+    <shape name="centre-gravite" rotatable="false" editableColorIndex="0">
+      <circle x="90" y="90" marked="false" color="673721855" diameter="120" filled="true"></circle>
+      <circle x="108" y="108" marked="false" color="-1" diameter="84" filled="true"></circle>
+      <polygon color="673721855" filled="true" marked="false"><point x="90" y="140"></point><point x="210" y="140"></point><point x="210" y="160"></point><point x="90" y="160"></point></polygon>
+      <polygon color="673721855" filled="true" marked="false"><point x="140" y="90"></point><point x="160" y="90"></point><point x="160" y="210"></point><point x="140" y="210"></point></polygon>
     </shape>
   </turtleShapes>
   <linkShapes>
     <shape name="default" curviness="0.0">
       <lines>
-        <line x="-0.2" visible="false">
-          <dash value="0.0"></dash>
-          <dash value="1.0"></dash>
-        </line>
-        <line x="0.0" visible="true">
-          <dash value="1.0"></dash>
-          <dash value="0.0"></dash>
-        </line>
-        <line x="0.2" visible="false">
-          <dash value="0.0"></dash>
-          <dash value="1.0"></dash>
-        </line>
+        <line x="-0.2" visible="false"><dash value="0.0"></dash><dash value="1.0"></dash></line>
+        <line x="0.0" visible="true"><dash value="1.0"></dash><dash value="0.0"></dash></line>
+        <line x="0.2" visible="false"><dash value="0.0"></dash><dash value="1.0"></dash></line>
       </lines>
       <indicator>
         <shape name="link direction" rotatable="true" editableColorIndex="0">
@@ -1268,5 +1050,5 @@ Affichage : forme de la prise = type, couleur = couleur de la voie. Fond gris = 
       </indicator>
     </shape>
   </linkShapes>
-  <previewCommands>setup repeat 75 [ go ]</previewCommands>
+  <previewCommands>setup repeat 40 [ go ]</previewCommands>
 </model>

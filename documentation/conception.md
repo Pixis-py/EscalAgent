@@ -56,7 +56,7 @@ Pour qu'une calibration ait du sens, la même donnée ne doit pas servir à la f
 
 ## 5. Échelles
 
-- **Espace** : 1 patch = 2 cm de mur. Le monde est dimensionné automatiquement sur l'emprise des prises, avec une marge de 120 cm (le corps peut déborder des prises). Il n'est pas torique.
+- **Espace** : 1 patch = 2 cm de mur. Le monde est dimensionné automatiquement sur l'emprise des prises, avec une marge de 120 cm sur les côtés (le corps peut déborder des prises), 50 cm en haut et 30 cm en bas (le tapis). Il n'est pas torique.
 - **Temps** : 1 tick = 1 mouvement d'un membre, sans durée physique associée pour l'instant.
 
 ## 6. Indicateurs de sortie
