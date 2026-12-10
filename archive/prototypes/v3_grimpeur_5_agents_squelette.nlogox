@@ -1,0 +1,629 @@
+<?xml version="1.0" encoding="utf-8"?>
+<model version="NetLogo 7.0.4" snapToGrid="false">
+  <code><![CDATA[extensions [gis]
+
+breed [prises prise]
+breed [membres membre]
+undirected-link-breed [segments segment]
+
+globals [
+  mur              ;; jeu de donnees GIS (data/mur.shp)
+  noms-champs      ;; noms des champs de la table du shapefile
+  formes-prises    ;; types de prises ayant une forme dediee
+  cm-par-patch     ;; resolution : 1 patch = cm-par-patch cm de mur
+  rayon-fond-cm    ;; rayon (cm) du fond noir autour d'une prise en devers
+  liaison-max-cm   ;; distance max (cm) pour relier deux prises en devers (meme volume)
+  taille-prise     ;; taille de base des prises (en patches)
+  cg                 ;; la tortue "centre de gravite" du grimpeur
+  portee-bras-cm     ;; distance max (cm) CG -> main
+  portee-jambe-cm    ;; distance max (cm) CG -> pied
+  hauteur-min-cg-cm  ;; le CG doit etre au moins a cette hauteur (cm) au-dessus des pieds
+  sommet-y           ;; ycor de la prise autorisee la plus haute
+  arrive?            ;; vrai quand le sommet est atteint
+]
+
+prises-own [ couleur-nom cotation diff type-prise devers panneau voie ]
+membres-own [ role prise-tenue ]   ;; role : "cg" "mg" "md" "pg" "pd"
+
+;; zoom (slider de l'interface) = nombre de pixels d'ecran par cm de mur
+;; couleur-grimpeur (chooser de l'interface) = couleur de prises autorisee au grimpeur
+
+to setup
+  clear-all
+  set cm-par-patch 2
+  set rayon-fond-cm 40
+  set liaison-max-cm 120
+  set taille-prise 14
+  set formes-prises ["jug" "grimp" "sloper" "pinch" "mono" "jib"]
+  charger-mur
+  creer-prises
+  colorier-fond
+  set portee-bras-cm 250
+  set portee-jambe-cm 200
+  set hauteur-min-cg-cm 20
+  creer-grimpeur
+  afficher-diagnostic
+  reset-ticks
+end
+
+;; change la taille d'affichage sans tout recharger
+to appliquer-zoom
+  set-patch-size zoom * cm-par-patch
+end
+
+;; ---------------------------------------------------------------
+;; Charge le shapefile et adapte le monde NetLogo a la taille du mur
+;; ---------------------------------------------------------------
+to charger-mur
+  set mur gis:load-dataset "data/mur.shp"
+  set noms-champs gis:property-names mur
+  let env gis:envelope-of mur                ;; [xmin xmax ymin ymax] en cm
+  let marge 40
+  let xmin (item 0 env) - marge
+  let xmax (item 1 env) + marge
+  let ymin (item 2 env) - marge
+  let ymax (item 3 env) + marge
+  let nb-x ceiling ((xmax - xmin) / cm-par-patch)
+  let nb-y ceiling ((ymax - ymin) / cm-par-patch)
+  resize-world 0 (nb-x - 1) 0 (nb-y - 1)
+  set-patch-size zoom * cm-par-patch
+  gis:set-world-envelope (list xmin (xmin + nb-x * cm-par-patch) ymin (ymin + nb-y * cm-par-patch))
+end
+
+;; ---------------------------------------------------------------
+;; Cree une tortue par prise (forme = type, couleur = couleur saisie)
+;; ---------------------------------------------------------------
+to creer-prises
+  foreach gis:feature-list-of mur [ f ->
+    let sommets gis:vertex-lists-of f
+    if not empty? sommets [
+      let loc gis:location-of (first (first sommets))
+      if not empty? loc [
+        create-prises 1 [
+          setxy (item 0 loc) (item 1 loc)
+          set couleur-nom lire f "couleur" "COULEUR"
+          set cotation    lire f "cotation" "COTATION"
+          set diff        lire f "diff" "DIFF"
+          set devers      lire f "devers" "DEVERS"
+          set panneau     lire f "panneau" "PANNEAU"
+          set voie        lire f "voie" "VOIE"
+          let t0 lire f "type" "TYPE"
+          set type-prise minuscules (word t0)
+          ifelse member? type-prise formes-prises
+            [ set shape type-prise ]
+            [ set shape "circle" ]
+          set color couleur-netlogo couleur-nom
+          set size taille-prise * facteur-taille shape
+        ]
+      ]
+    ]
+  ]
+end
+
+;; ---------------------------------------------------------------
+;; Fond : gris partout (devers 0 par defaut), noir autour des prises
+;; en devers, et noir entre deux prises en devers proches (meme volume)
+;; ---------------------------------------------------------------
+to colorier-fond
+  ask patches [ set pcolor gray ]
+  let r rayon-fond-cm / cm-par-patch
+  let pentes prises with [ en-devers? ]
+  ask pentes [
+    ask patches in-radius r [ set pcolor black ]
+  ]
+  ask pentes [
+    let a self
+    ask other pentes with [ who > [who] of a and panneau = [panneau] of a and distance a < liaison-max-cm / cm-par-patch ] [
+      relier-fond ([xcor] of a) ([ycor] of a) xcor ycor r
+    ]
+  ]
+end
+
+;; noircit tous les patches situes a moins de r patches du segment (x1,y1)-(x2,y2)
+to relier-fond [x1 y1 x2 y2 r]
+  let vx x2 - x1
+  let vy y2 - y1
+  let l2 vx * vx + vy * vy
+  ask patches with [ pxcor >= (min (list x1 x2)) - r and pxcor <= (max (list x1 x2)) + r and
+                     pycor >= (min (list y1 y2)) - r and pycor <= (max (list y1 y2)) + r ] [
+    let t 0
+    if l2 > 0 [ set t max (list 0 (min (list 1 (((pxcor - x1) * vx + (pycor - y1) * vy) / l2)))) ]
+    let qx x1 + t * vx
+    let qy y1 + t * vy
+    if sqrt ((pxcor - qx) ^ 2 + (pycor - qy) ^ 2) <= r [ set pcolor black ]
+  ]
+end
+
+to-report en-devers?
+  report (is-number? devers) and (devers != 0)
+end
+
+;; ---------------------------------------------------------------
+;; GRIMPEUR : 5 agents (cg, mg, md, pg, pd) relies entre eux
+;; ---------------------------------------------------------------
+to creer-grimpeur
+  set arrive? false
+  let permises prises-permises
+  if count permises < 5 [
+    user-message (word "Pas assez de prises de couleur " couleur-grimpeur " (il en faut au moins 5)")
+    stop
+  ]
+  set sommet-y max [ycor] of permises
+  let depart min-one-of permises [ycor]
+
+  foreach ["cg" "mg" "md" "pg" "pd"] [ r ->
+    create-membres 1 [
+      set role r
+      set prise-tenue nobody
+      set shape "circle"
+      if r = "cg"             [ set color pink    set size 10 ]
+      if r = "mg" or r = "md" [ set color cyan    set size 7 ]
+      if r = "pg" or r = "pd" [ set color magenta set size 7 ]
+    ]
+  ]
+  set cg one-of membres with [ role = "cg" ]
+  ask cg [ setxy ([xcor] of depart) ([ycor] of depart + 40 / cm-par-patch) ]
+
+  ;; prise initiale : pieds sous le CG, mains au-dessus, les plus proches
+  let cx [xcor] of cg
+  let cy [ycor] of cg
+  foreach ["pg" "pd" "mg" "md"] [ r ->
+    let m one-of membres with [ role = r ]
+    let libres permises with [ prise-libre? ]
+    let filtre ifelse-value (pied? r)
+      [ libres with [ ycor <= cy ] ]
+      [ libres with [ ycor >= cy ] ]
+    if not any? filtre [ set filtre libres ]
+    let cible min-one-of filtre [ dist xcor ycor cx cy ]
+    ask m [ set prise-tenue cible move-to cible ]
+  ]
+  recentrer-cg
+
+  ;; liens visuels CG -> membres
+  ask cg [
+    create-segments-with other membres [ set color pink ]
+  ]
+end
+
+;; ---------------------------------------------------------------
+;; Boucle principale : un mouvement de membre par tick
+;; ---------------------------------------------------------------
+to go
+  if arrive? [ stop ]
+  ifelse faire-un-mouvement
+    [
+      tick
+      if arrive? [ print (word "Sommet atteint en " ticks " mouvements") ]
+    ]
+    [
+      print "Grimpeur bloque : aucune prise atteignable"
+      stop
+    ]
+end
+
+;; essaie de deplacer un membre (le plus bas d'abord) ; rapporte true si un mouvement a eu lieu
+to-report faire-un-mouvement
+  let ordre sort-on [ [ycor] of prise-tenue ] (membres with [ role != "cg" ])
+  foreach ordre [ m ->
+    let cur [ [ycor] of prise-tenue ] of m
+    let cands prises-permises with [ prise-libre? and ycor > cur and valide? m self ]
+    if any? cands [
+      poser m (max-one-of cands [ ycor ])
+      report true
+    ]
+  ]
+  report false
+end
+
+to poser [m p]
+  ask m [ set prise-tenue p move-to p ]
+  recentrer-cg
+  if any? membres with [ (role = "mg" or role = "md") and [ycor] of prise-tenue >= sommet-y ] [
+    set arrive? true
+  ]
+end
+
+;; le CG est la moyenne des positions des 4 membres
+to recentrer-cg
+  let mb membres with [ role != "cg" ]
+  let cx mean [xcor] of mb
+  let cy mean [ycor] of mb
+  ask cg [ setxy cx cy ]
+end
+
+;; ---------------------------------------------------------------
+;; Regles du grimpeur
+;; ---------------------------------------------------------------
+;; le membre m peut-il se poser sur la prise p ? (portee + CG au-dessus des pieds)
+to-report valide? [m p]
+  let mb membres with [ role != "cg" ]
+  let pts [ (list role
+                  (ifelse-value (self = m) [ [xcor] of p ] [ [xcor] of prise-tenue ])
+                  (ifelse-value (self = m) [ [ycor] of p ] [ [ycor] of prise-tenue ])) ] of mb
+  let cx mean map [ pt -> item 1 pt ] pts
+  let cy mean map [ pt -> item 2 pt ] pts
+  let ok map [ pt ->
+    (dist cx cy (item 1 pt) (item 2 pt)) <= (portee-patches (item 0 pt))
+    and (ifelse-value (pied? (item 0 pt))
+          [ cy - (item 2 pt) >= hauteur-min-cg-cm / cm-par-patch ]
+          [ true ])
+  ] pts
+  report reduce [ [a b] -> a and b ] ok
+end
+
+;; une prise est autorisee si sa couleur est celle choisie dans le chooser
+to-report prise-permise?
+  report color = couleur-netlogo couleur-grimpeur
+end
+
+to-report prises-permises
+  report prises with [ prise-permise? ]
+end
+
+;; une prise est libre si aucun membre du grimpeur ne la tient
+to-report prise-libre?
+  report not any? membres with [ prise-tenue = myself ]
+end
+
+to-report pied? [r]
+  report r = "pg" or r = "pd"
+end
+
+to-report portee-patches [r]
+  report (ifelse-value (pied? r) [ portee-jambe-cm ] [ portee-bras-cm ]) / cm-par-patch
+end
+
+;; distance euclidienne (evite le wrap du monde NetLogo)
+to-report dist [x1 y1 x2 y2]
+  report sqrt ((x1 - x2) ^ 2 + (y1 - y2) ^ 2)
+end
+
+;; ---------------------------------------------------------------
+;; Informations dans le Centre de commandes
+;; ---------------------------------------------------------------
+to afficher-diagnostic
+  print (word count prises " prises chargees")
+  print (word "couleurs lues : " remove-duplicates [couleur-nom] of prises)
+  print (word "types lus : " remove-duplicates [type-prise] of prises)
+  print (word "devers lus : " remove-duplicates [devers] of prises)
+end
+
+;; ---------------------------------------------------------------
+;; Utilitaires
+;; ---------------------------------------------------------------
+;; lit un champ de la table (accepte minuscules ou majuscules)
+to-report lire [f nom-min nom-maj]
+  ifelse member? nom-min noms-champs
+    [ report gis:property-value f nom-min ]
+    [ ifelse member? nom-maj noms-champs
+        [ report gis:property-value f nom-maj ]
+        [ report "" ] ]
+end
+
+;; texte en minuscules, sans espaces
+to-report minuscules [s]
+  let haut "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  let bas "abcdefghijklmnopqrstuvwxyz"
+  let res ""
+  foreach n-values length s [ i -> item i s ] [ c ->
+    let p position c haut
+    set res (word res (ifelse-value (p = false) [ c ] [ item p bas ]))
+  ]
+  report remove " " res
+end
+
+;; accepte jaune/Jaune/JAUNE, "rouge " etc. (on compare les 4 premieres lettres)
+to-report couleur-netlogo [nom]
+  let n minuscules (word nom)
+  let d substring n 0 (min (list 4 length n))
+  if d = "jaun" [ report yellow ]
+  if d = "oran" [ report orange ]
+  if d = "vert" [ report green ]
+  if d = "bleu" [ report blue ]
+  if d = "roug" [ report red ]
+  if d = "noir" [ report black ]
+  if d = "viol" [ report violet ]
+  if d = "blan" [ report white ]
+  report brown                                ;; couleur inconnue
+end
+
+;; les petites prises sont dessinees plus petites, les grosses plus grandes
+to-report facteur-taille [forme]
+  if forme = "jug"    [ report 1.3 ]
+  if forme = "sloper" [ report 1.3 ]
+  if forme = "pinch"  [ report 1.0 ]
+  if forme = "grimp"  [ report 1.0 ]
+  if forme = "mono"   [ report 0.8 ]
+  if forme = "jib"    [ report 0.6 ]
+  report 1.0
+end]]></code>
+  <widgets>
+    <view x="210" wrappingAllowedX="true" y="10" frameRate="30.0" minPycor="0" height="1623" showTickCounter="true" patchSize="2.0" fontSize="10" wrappingAllowedY="true" width="648" tickCounterLabel="ticks" maxPycor="802" updateMode="0" maxPxcor="317" minPxcor="0"></view>
+    <button x="10" y="10" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="setup" width="100" sizeVersion="0">setup</button>
+    <slider x="10" step="0.5" y="55" max="10" display="zoom" height="33" min="1" direction="Horizontal" default="1.0" variable="zoom" width="180" sizeVersion="0"></slider>
+    <button x="10" y="100" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="appliquer le zoom" width="180" sizeVersion="0">appliquer-zoom</button>
+    <chooser x="10" y="145" height="45" variable="couleur-grimpeur" current="0" display="couleur-grimpeur" width="180" sizeVersion="0">
+      <choice type="string" value="jaune"></choice>
+      <choice type="string" value="orange"></choice>
+      <choice type="string" value="vert"></choice>
+      <choice type="string" value="bleu"></choice>
+      <choice type="string" value="rouge"></choice>
+      <choice type="string" value="noir"></choice>
+      <choice type="string" value="violet"></choice>
+      <choice type="string" value="blanc"></choice>
+    </chooser>
+    <button x="10" y="200" height="33" disableUntilTicks="false" forever="true" kind="Observer" display="go" width="90" sizeVersion="0">go</button>
+    <button x="105" y="200" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="pas" width="85" sizeVersion="0">go</button>
+  </widgets>
+  <info>## EscalAgent - chargement du mur et grimpeur
+
+Clique sur **setup** : le shapefile `data/mur.shp` est charge et le grimpeur est cree.
+
+- forme de la prise = type (jug, grimp, sloper, pinch, mono, jib)
+- couleur de la prise = couleur saisie dans QGIS (jaune, orange, vert, bleu, rouge, noir, violet, blanc)
+- fond gris = devers 0 (par defaut), fond noir = devers different de 0
+- deux prises en devers proches et du meme panneau sont reliees par une bande noire (meme volume)
+- 1 patch = 2 cm de mur
+- slider **zoom** = pixels par cm de mur ; "appliquer le zoom" change la taille sans recharger
+
+## Grimpeur
+
+- 5 agents : centre de gravite (rose), mains (cyan), pieds (magenta), relies par des liens
+- le chooser **couleur-grimpeur** donne la seule couleur de prises autorisee (refaire **setup** apres l'avoir change)
+- bouton **go** : le grimpeur monte jusqu'a la prise autorisee la plus haute (ou jusqu'a etre bloque) ; bouton **pas** : un seul mouvement
+- regles : un membre bouge par tick (le plus bas d'abord), vers la prise libre la plus haute a portee ; le CG est la moyenne des 4 membres ; pas de descente
+- parametres (globales dans setup) : portee-bras-cm 70, portee-jambe-cm 90, hauteur-min-cg-cm 20
+
+Ce fichier doit se trouver a la racine du projet (a cote du dossier `data`).</info>
+  <turtleShapes>
+    <shape name="default" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="5"></point>
+        <point x="40" y="250"></point>
+        <point x="150" y="205"></point>
+        <point x="260" y="250"></point>
+      </polygon>
+    </shape>
+    <shape name="circle" rotatable="false" editableColorIndex="0">
+      <circle x="0" y="0" marked="true" color="-1920102913" diameter="300" filled="true"></circle>
+    </shape>
+    <shape name="grimp" rotatable="false" editableColorIndex="0">
+      <polygon color="-1" filled="true" marked="false">
+        <point x="0" y="122"></point>
+        <point x="30" y="93"></point>
+        <point x="270" y="93"></point>
+        <point x="300" y="122"></point>
+        <point x="300" y="178"></point>
+        <point x="270" y="207"></point>
+        <point x="30" y="207"></point>
+        <point x="0" y="178"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="15" y="125"></point>
+        <point x="45" y="100"></point>
+        <point x="255" y="100"></point>
+        <point x="285" y="125"></point>
+        <point x="285" y="175"></point>
+        <point x="255" y="200"></point>
+        <point x="45" y="200"></point>
+        <point x="15" y="175"></point>
+      </polygon>
+      <line endX="255" startY="122" marked="true" color="-1920102913" endY="122" startX="45"></line>
+      <line endX="240" startY="175" marked="true" color="-1920102913" endY="175" startX="60"></line>
+    </shape>
+    <shape name="jib" rotatable="false" editableColorIndex="0">
+      <polygon color="-1" filled="true" marked="false">
+        <point x="150" y="41"></point>
+        <point x="213" y="145"></point>
+        <point x="236" y="220"></point>
+        <point x="208" y="258"></point>
+        <point x="92" y="258"></point>
+        <point x="64" y="220"></point>
+        <point x="87" y="145"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="60"></point>
+        <point x="205" y="150"></point>
+        <point x="225" y="215"></point>
+        <point x="200" y="248"></point>
+        <point x="100" y="248"></point>
+        <point x="75" y="215"></point>
+        <point x="95" y="150"></point>
+      </polygon>
+      <circle x="130" y="170" marked="false" color="-1920102913" diameter="40" filled="true"></circle>
+      <circle x="144" y="184" marked="false" color="255" diameter="12" filled="true"></circle>
+    </shape>
+    <shape name="jug" rotatable="false" editableColorIndex="0">
+      <polygon color="-1" filled="true" marked="false">
+        <point x="300" y="158"></point>
+        <point x="286" y="209"></point>
+        <point x="263" y="260"></point>
+        <point x="205" y="278"></point>
+        <point x="150" y="298"></point>
+        <point x="93" y="282"></point>
+        <point x="36" y="261"></point>
+        <point x="16" y="208"></point>
+        <point x="0" y="158"></point>
+        <point x="12" y="106"></point>
+        <point x="39" y="57"></point>
+        <point x="94" y="35"></point>
+        <point x="150" y="14"></point>
+        <point x="207" y="34"></point>
+        <point x="259" y="59"></point>
+        <point x="284" y="108"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="288" y="158"></point>
+        <point x="271" y="203"></point>
+        <point x="250" y="249"></point>
+        <point x="199" y="265"></point>
+        <point x="150" y="283"></point>
+        <point x="99" y="269"></point>
+        <point x="48" y="250"></point>
+        <point x="30" y="203"></point>
+        <point x="12" y="158"></point>
+        <point x="26" y="112"></point>
+        <point x="50" y="68"></point>
+        <point x="100" y="48"></point>
+        <point x="150" y="29"></point>
+        <point x="201" y="47"></point>
+        <point x="248" y="70"></point>
+        <point x="270" y="113"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="false">
+        <point x="232" y="118"></point>
+        <point x="224" y="135"></point>
+        <point x="201" y="149"></point>
+        <point x="168" y="157"></point>
+        <point x="132" y="157"></point>
+        <point x="99" y="149"></point>
+        <point x="76" y="135"></point>
+        <point x="68" y="118"></point>
+        <point x="76" y="101"></point>
+        <point x="99" y="87"></point>
+        <point x="132" y="79"></point>
+        <point x="168" y="79"></point>
+        <point x="201" y="87"></point>
+        <point x="224" y="101"></point>
+      </polygon>
+      <polygon color="255" filled="true" marked="false">
+        <point x="201" y="118"></point>
+        <point x="196" y="129"></point>
+        <point x="182" y="137"></point>
+        <point x="161" y="142"></point>
+        <point x="139" y="142"></point>
+        <point x="118" y="137"></point>
+        <point x="104" y="129"></point>
+        <point x="99" y="118"></point>
+        <point x="104" y="107"></point>
+        <point x="118" y="99"></point>
+        <point x="139" y="94"></point>
+        <point x="161" y="94"></point>
+        <point x="182" y="99"></point>
+        <point x="196" y="107"></point>
+      </polygon>
+    </shape>
+    <shape name="mono" rotatable="false" editableColorIndex="0">
+      <polygon color="-1" filled="true" marked="false">
+        <point x="32" y="77"></point>
+        <point x="77" y="32"></point>
+        <point x="223" y="32"></point>
+        <point x="268" y="77"></point>
+        <point x="268" y="223"></point>
+        <point x="223" y="268"></point>
+        <point x="77" y="268"></point>
+        <point x="32" y="223"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="45" y="85"></point>
+        <point x="85" y="45"></point>
+        <point x="215" y="45"></point>
+        <point x="255" y="85"></point>
+        <point x="255" y="215"></point>
+        <point x="215" y="255"></point>
+        <point x="85" y="255"></point>
+        <point x="45" y="215"></point>
+      </polygon>
+      <circle x="108" y="108" marked="false" color="-1920102913" diameter="84" filled="true"></circle>
+      <circle x="118" y="118" marked="false" color="255" diameter="64" filled="true"></circle>
+    </shape>
+    <shape name="pinch" rotatable="false" editableColorIndex="0">
+      <polygon color="-1" filled="true" marked="false">
+        <point x="111" y="0"></point>
+        <point x="189" y="0"></point>
+        <point x="223" y="32"></point>
+        <point x="223" y="268"></point>
+        <point x="189" y="300"></point>
+        <point x="111" y="300"></point>
+        <point x="77" y="268"></point>
+        <point x="77" y="32"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="115" y="15"></point>
+        <point x="185" y="15"></point>
+        <point x="215" y="45"></point>
+        <point x="215" y="255"></point>
+        <point x="185" y="285"></point>
+        <point x="115" y="285"></point>
+        <point x="85" y="255"></point>
+        <point x="85" y="45"></point>
+      </polygon>
+      <line endX="125" startY="55" marked="true" color="-1920102913" endY="245" startX="125"></line>
+      <line endX="175" startY="55" marked="true" color="-1920102913" endY="245" startX="175"></line>
+      <line endX="200" startY="50" marked="true" color="-1920102913" endY="50" startX="100"></line>
+    </shape>
+    <shape name="sloper" rotatable="false" editableColorIndex="0">
+      <polygon color="-1" filled="true" marked="false">
+        <point x="300" y="255"></point>
+        <point x="299" y="205"></point>
+        <point x="283" y="159"></point>
+        <point x="259" y="119"></point>
+        <point x="227" y="88"></point>
+        <point x="190" y="69"></point>
+        <point x="150" y="63"></point>
+        <point x="110" y="69"></point>
+        <point x="73" y="88"></point>
+        <point x="41" y="119"></point>
+        <point x="17" y="159"></point>
+        <point x="1" y="205"></point>
+        <point x="0" y="255"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="290" y="245"></point>
+        <point x="285" y="200"></point>
+        <point x="271" y="158"></point>
+        <point x="249" y="121"></point>
+        <point x="220" y="93"></point>
+        <point x="186" y="76"></point>
+        <point x="150" y="70"></point>
+        <point x="114" y="76"></point>
+        <point x="80" y="93"></point>
+        <point x="51" y="121"></point>
+        <point x="29" y="158"></point>
+        <point x="15" y="200"></point>
+        <point x="10" y="245"></point>
+      </polygon>
+      <line endX="229" startY="190" marked="true" color="-1920102913" endY="159" startX="245"></line>
+      <line endX="206" startY="159" marked="true" color="-1920102913" endY="135" startX="229"></line>
+      <line endX="179" startY="135" marked="true" color="-1920102913" endY="120" startX="206"></line>
+      <line endX="150" startY="120" marked="true" color="-1920102913" endY="115" startX="179"></line>
+      <line endX="121" startY="115" marked="true" color="-1920102913" endY="120" startX="150"></line>
+      <line endX="94" startY="120" marked="true" color="-1920102913" endY="135" startX="121"></line>
+      <line endX="71" startY="135" marked="true" color="-1920102913" endY="159" startX="94"></line>
+      <line endX="55" startY="159" marked="true" color="-1920102913" endY="190" startX="71"></line>
+      <line endX="196" startY="205" marked="true" color="-1920102913" endY="188" startX="206"></line>
+      <line endX="182" startY="188" marked="true" color="-1920102913" endY="176" startX="196"></line>
+      <line endX="167" startY="176" marked="true" color="-1920102913" endY="168" startX="182"></line>
+      <line endX="150" startY="168" marked="true" color="-1920102913" endY="165" startX="167"></line>
+      <line endX="133" startY="165" marked="true" color="-1920102913" endY="168" startX="150"></line>
+      <line endX="118" startY="168" marked="true" color="-1920102913" endY="176" startX="133"></line>
+      <line endX="104" startY="176" marked="true" color="-1920102913" endY="188" startX="118"></line>
+      <line endX="94" startY="188" marked="true" color="-1920102913" endY="205" startX="104"></line>
+    </shape>
+  </turtleShapes>
+  <linkShapes>
+    <shape name="default" curviness="0.0">
+      <lines>
+        <line x="-0.2" visible="false">
+          <dash value="0.0"></dash>
+          <dash value="1.0"></dash>
+        </line>
+        <line x="0.0" visible="true">
+          <dash value="1.0"></dash>
+          <dash value="0.0"></dash>
+        </line>
+        <line x="0.2" visible="false">
+          <dash value="0.0"></dash>
+          <dash value="1.0"></dash>
+        </line>
+      </lines>
+      <indicator>
+        <shape name="link direction" rotatable="true" editableColorIndex="0">
+          <line endX="90" startY="150" marked="true" color="-1920102913" endY="180" startX="150"></line>
+          <line endX="210" startY="150" marked="true" color="-1920102913" endY="180" startX="150"></line>
+        </shape>
+      </indicator>
+    </shape>
+  </linkShapes>
+  <previewCommands>setup repeat 75 [ go ]</previewCommands>
+</model>

@@ -1,38 +1,70 @@
-# EscalAgent: NetLogo Climbing Simulation #
+# EscalAgent : simulation multi-agents d'un grimpeur
 
-## Introduction :  ##
+Projet du module **SMASE** (Systèmes Multi-Agents et Systèmes Embarqués), M2 Informatique parcours IA, Le Mans Université, 2026-2027.
 
-Built within the second year of Master's degree in Computer Science AI specialization at Le Mans Université within the course of "Multi-Agent Systems - Embeded Systems", this project aims to provide a comprehensive simulation of agents navigating and climbing a surface. The simulation is designed to help users understand the complexities of agent-based modeling and the factors that influence agent behavior in a dynamic environment.
+EscalAgent simule en NetLogo un grimpeur sur un mur d'escalade réel : celui de la salle de l'Université du Mans, photographié puis numérisé prise par prise dans QGIS. Le grimpeur est un système de 5 agents (centre de gravité, deux mains, deux pieds). Chaque prise est elle-même un agent qui porte son type, sa voie, sa cotation et son dévers.
 
-By leveraging the capabilities of NetLogo, a powerful multi-agent programmable modeling environment, this project allows users to visualize and analyze the interactions between agents and their environment. The simulation includes various parameters that can be adjusted to observe how changes in the environment or agent characteristics affect their climbing behavior.
+Question étudiée : *quels paramètres influencent le plus la réussite d'un grimpeur, ses capacités physiques ou sa technique ?* Le détail est dans [`documentation/conception.md`](documentation/conception.md).
 
-## Commit convention : ##
+## Lancer le projet
 
-This project follows a structured commit convention to maintain clarity and consistency in the version control history. Each commit message should adhere to the following format:
+Prérequis : NetLogo 7.0.4 (extension `gis`, fournie avec NetLogo) et Python 3.10 ou plus.
 
+```bash
+pip install -r requirements.txt
+python analyse/01_preparation_donnees.py   # data/raw -> data/processed
+```
+
+Ouvrir ensuite `model/escalagent.nlogox` dans NetLogo, choisir une voie dans `voie-choisie`, puis cliquer sur **setup** et **go**. Le mode d'emploi complet se trouve dans l'onglet **Info** du modèle, qui sert aussi de rapport.
+
+Les données traitées sont versionnées : le modèle s'ouvre sans lancer le script. Il faut relancer le script après chaque modification de la numérisation QGIS.
+
+## Organisation du dépôt
 
 ```
-<type>(<scope>): <subject>
+EscalAgent/
+├── README.md
+├── requirements.txt
+├── model/
+│   └── escalagent.nlogox          # Le modèle (onglet Info = rapport)
+├── data/
+│   ├── FICHES_DESCRIPTIVES.md     # une fiche par jeu de données
+│   ├── raw/lmu/                   # données brutes, jamais modifiées à la main
+│   │   ├── mur.shp/.shx/.dbf      # numérisation QGIS des prises
+│   │   ├── qgis/                  # projet QGIS + photo géoréférencée
+│   │   └── photos/                # photos d'origine du mur (HEIC + PNG)
+│   └── processed/                 # produites par analyse/01_*.py
+│       ├── mur_lmu.shp/.shx/.dbf  # lu par NetLogo
+│       └── prises_lmu.csv         # même contenu, pour Python
+├── analyse/                       # scripts Python numérotés, rejouables
+│   └── 01_preparation_donnees.py
+├── results/                       # CSV BehaviorSpace (à venir)
+├── figures/                       # figures produites par les scripts (à venir)
+├── documentation/
+│   ├── conception.md              # question, agents, règles, données, plan d'expériences
+│   └── journal_nettoyage.md       # corrections apportées et points restant à vérifier
+└── archive/                       # prototypes successifs, gardés pour mémoire
 ```
 
-Where:
+## Conventions
 
-- `<type>`: Describes the type of change being made. Common types include:
-  - `feat`: A new feature
-  - `fix`: A bug fix
-  - `docs`: Documentation changes
-  - `style`: Code style changes (formatting, missing semi-colons, etc.)
-  - `refactor`: Code refactoring without changing functionality
-  - `test`: Adding or updating tests
-  - `chore`: Maintenance tasks (build process, package manager, etc.)
+**Voies.** Une voie est identifiée par `<mur>_<couleur>_<cotation>`, tout en minuscules : `lmu_rose_4c`, `lmu_vert_5a`, `lmu_jaune_5b+`. Toutes les prises d'une même voie partagent la même couleur et la même cotation (le script de préparation le vérifie).
 
-## Features : ##
+**Cotation.** On utilise la cotation française (celle de la FFME) : un degré de 3 à 9, une lettre `a`, `b` ou `c`, et un `+` optionnel. Par exemple `4c`, `5b+`, `7a`.
 
-Coming soon...
+**Types de prises.** Les types autorisés sont `jug` (bac), `crimp` (réglette), `sloper` (plat), `pinch` (pince), `mono` (monodoigt) et `jib` (micro-prise).
 
-## Contact : ##
+**Dévers.** Le dévers est l'angle du support en degrés par rapport à la verticale : `0` pour un mur vertical, une valeur positive pour un dévers, une valeur négative pour une dalle.
 
-| Name | Mail | Git-Tag |
+**Unités.** 1 patch = 2 cm de mur, 1 tick = 1 mouvement d'un membre.
+
+**Commits.** Chaque message suit le format `<type>(<portée>): <sujet>`, avec pour type `feat`, `fix`, `docs`, `style`, `refactor`, `test` ou `chore`.
+
+## Auteurs
+
+| Nom | Mail | GitHub |
 | --- | --- | --- |
 | Mewen Puren | Mewen.Puren.Etu@univ-lemans.fr | @meo-pill |
 | Maelig Pesantez | Maelig.Pesantez.Etu@univ-lemans.fr | @Pixis-py |
+
+Encadrement : V. Renault (simulation multi-agents), F. Carlier (agents embarqués).

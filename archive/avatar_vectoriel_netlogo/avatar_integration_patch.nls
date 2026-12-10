@@ -1,0 +1,147 @@
+;; PATCH D'INTEGRATION — avatar vectoriel articulé
+;; A appliquer au modèle escalade_proto.nlogo après import des shapes skin-*.
+;; Ce fichier est un guide de remplacement ciblé, pas un modèle autonome.
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 1) AJOUTER en haut du code, avec les autres déclarations breed :
+
+breed [habits habit]
+habits-own [role-skin]
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 2) DANS creer-grimpeur, remplacer les affectations de shapes/couleurs
+;;    du bloc create-membres par celles-ci :
+;;
+;; if r = "cg"             [ set shape "skin-torse" set color white set size taille-torse ]
+;; if r = "mg" or r = "md" [ set shape "skin-main" set color white set size taille-main ]
+;; if r = "pg" or r = "pd" [ set shape "skin-chausson" set color white set size taille-pied ]
+;;
+;; Les membres restent les agents logiques qui tiennent les prises.
+;; Ils seront masqués visuellement par les habits dans creer-corps.
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 3) REMPLACER creer-corps par cette version :
+
+to creer-corps
+  foreach ["mg" "md" "pg" "pd"] [ r ->
+    let m one-of membres with [ role = r ]
+    let coul-membre ifelse-value (pied? r) [ magenta ] [ cyan ]
+    let ep ifelse-value (pied? r) [ epaisseur-jambe ] [ epaisseur-bras ]
+    let att creer-articulation (coul-membre + 2) (1.6 * ep)
+    let cou creer-articulation (coul-membre + 2) (1.3 * ep)
+    ask m [ set attache att set coude cou ]
+    ask att [ create-tige-with cou [ set color coul-membre set thickness ep ] ]
+    ask cou [ create-tige-with m   [ set color coul-membre set thickness ep ] ]
+  ]
+
+  ;; Les liens et articulations restent disponibles pour le calcul,
+  ;; mais ne sont plus dessinés.
+  ask tiges [ set hidden? true ]
+  ask articulations [ set hidden? true ]
+  ask membres with [role != "cg"] [ set hidden? true ]
+
+  ;; Tête et baudrier
+  create-habits 1 [
+    set role-skin "tete"
+    set shape "skin-tete"
+    set color white
+    set size taille-torse * 0.36
+  ]
+  create-habits 1 [
+    set role-skin "baudrier"
+    set shape "skin-baudrier"
+    set color white
+    set size taille-torse * 0.78
+  ]
+
+  ;; Deux segments par membre + une main ou un chausson à l'extrémité.
+  foreach ["mg" "md" "pg" "pd"] [ r ->
+    let bras? (not (pied? r))
+    create-habits 1 [
+      set role-skin (word "haut-" r)
+      set shape ifelse-value bras? ["skin-bras-haut"] ["skin-cuisse"]
+      set color white
+    ]
+    create-habits 1 [
+      set role-skin (word "bas-" r)
+      set shape ifelse-value bras? ["skin-avant-bras"] ["skin-mollet"]
+      set color white
+    ]
+    create-habits 1 [
+      set role-skin (word "extremite-" r)
+      set shape ifelse-value bras? ["skin-main"] ["skin-chausson"]
+      set color white
+      set size ifelse-value bras? [taille-main] [taille-pied]
+    ]
+  ]
+  dessiner-corps
+end
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 4) AJOUTER ces deux procédures après dessiner-corps :
+;;
+;; Dans la procédure dessiner-corps existante, ajouter à la toute fin :
+;;   dessiner-skin
+
+
+to dessiner-skin
+  let cx [xcor] of cg
+  let cy [ycor] of cg
+
+  ;; Tête et baudrier positionnés par rapport au centre du torse.
+  let tete one-of habits with [role-skin = "tete"]
+  ask tete [
+    setxy cx (cy + taille-torse * 0.43)
+    set heading 0
+  ]
+  let baud one-of habits with [role-skin = "baudrier"]
+  ask baud [
+    setxy cx (cy - taille-torse * 0.23)
+    set heading 0
+  ]
+
+  ;; Chaque membre est dessiné en deux segments articulés.
+  ask membres with [role != "cg"] [
+    let r role
+    let ax [xcor] of attache
+    let ay [ycor] of attache
+    let ex [xcor] of coude
+    let ey [ycor] of coude
+    let tx xcor
+    let ty ycor
+
+    placer-skin-segment (word "haut-" r) ax ay ex ey
+    placer-skin-segment (word "bas-" r) ex ey tx ty
+
+    let extremite one-of habits with [role-skin = (word "extremite-" r)]
+    let angle-segment atan (tx - ex) (ty - ey)
+    ask extremite [
+      setxy tx ty
+      set heading angle-segment
+    ]
+  ]
+end
+
+
+to placer-skin-segment [role x1 y1 x2 y2]
+  let piece one-of habits with [role-skin = role]
+  let d dist x1 y1 x2 y2
+  if piece != nobody [
+    ask piece [
+      setxy ((x1 + x2) / 2) ((y1 + y2) / 2)
+      if d > 0.0001 [ set heading towardsxy x2 y2 ]
+      ;; Les shapes de segments occupent environ 260/300 de leur hauteur.
+      set size max (list 0.1 (d * 1.15))
+    ]
+  ]
+end
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 5) Dans dessiner-corps, après le bloc ask membres with [ role != "cg" ]
+;;    et avant end, ajouter :
+;;
+;;    dessiner-skin
+;;
+;; 6) Dans calculer-apparence, les anciennes dimensions peuvent être
+;;    conservées pour une première version. Ajuster ensuite taille-torse,
+;;    taille-main et taille-pied à l'écran selon le zoom et les proportions.

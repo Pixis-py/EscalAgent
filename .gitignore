@@ -21,3 +21,8 @@ __pycache__/
 ## Logs
 *.log
 
+
+## QGIS (fichiers temporaires et caches de statistiques)
+*.qgs~
+*.qgz~
+*.tif.aux.xml
