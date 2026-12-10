@@ -2,566 +2,901 @@
 <model version="NetLogo 7.0.4" snapToGrid="false">
   <code><![CDATA[extensions [gis]
 
+;; =====================================================================
+;; EscalAgent : un grimpeur (5 agents) sur le mur de l'Universite du Mans
+;;
+;;   1. Declarations
+;;   2. Initialisation (setup)
+;;   3. Boucle principale (go)
+;;   4. Morphologie et geometrie du corps
+;;   5. Choix des mouvements
+;;   6. Efforts, fatigue et chute
+;;   7. Indicateurs et verifications
+;;   8. Affichage (mur et corps)
+;;   9. Lecture des donnees et utilitaires
+;;
+;; Conventions : les turtles sont en coordonnees NetLogo (patches) ;
+;; les parametres et les sorties sont en cm et en kg (en-patches / hauteur-cm).
+;; =====================================================================
+
+
+;; =====================================================================
+;; 1. DECLARATIONS
+;; =====================================================================
+
 breed [prises prise]
-breed [membres membre]
-breed [articulations articulation]   ;; epaules, hanches, coudes, genoux (declare apres membres : dessine par-dessus)
-undirected-link-breed [segments segment]
-undirected-link-breed [tiges tige]   ;; os des bras et des jambes (traits epais)
+breed [membres membre]                       ;; main gauche "mg", main droite "md", pied gauche "pg", pied droit "pd"
+breed [articulations articulation]           ;; torse, epaules, hanches, coudes, genoux (purement visuel)
+breed [centres-gravite centre-gravite]       ;; le centre de gravite (CG), dessine au-dessus du corps
+undirected-link-breed [segments-corps segment-corps]   ;; os des bras et des jambes (purement visuel)
 
 globals [
-  mur              ;; jeu de donnees GIS (../data/processed/mur_lmu.shp)
-  noms-champs      ;; noms des champs de la table du shapefile
-  formes-prises    ;; types de prises ayant une forme dediee
-  cm-par-patch     ;; resolution : 1 patch = cm-par-patch cm de mur
-  rayon-fond-cm    ;; rayon (cm) du fond noir autour d'une prise en devers
-  liaison-max-cm   ;; distance max (cm) pour relier deux prises en devers (meme volume)
-  taille-prise     ;; taille de base des prises (en patches)
-  cg                 ;; la tortue "centre de gravite" du grimpeur
-  portee-bras-cm     ;; distance max (cm) CG -> main
-  portee-jambe-cm    ;; distance max (cm) CG -> pied
-  hauteur-min-cg-cm  ;; le CG doit etre au moins a cette hauteur (cm) au-dessus des pieds
-  sommet-y           ;; ycor de la prise autorisee la plus haute
-  arrive?            ;; vrai quand le sommet est atteint
-
-  ;; apparence du grimpeur (calculees dans calculer-apparence)
-  afficher-liens?    ;; vrai : affiche aussi les liens CG -> membres (squelette de debug)
-  taille-torse       ;; taille (patches) du shape "torse" (boite carree de 300 unites)
-  taille-main        ;; taille (patches) du shape "main"
-  taille-pied        ;; taille (patches) du shape "pied"
-  epaisseur-bras     ;; epaisseur (patches) du trait des bras
-  epaisseur-jambe    ;; epaisseur (patches) du trait des jambes
-  longueur-bras      ;; longueur totale (patches) d'un bras, epaule -> main
-  longueur-jambe     ;; longueur totale (patches) d'une jambe, hanche -> pied
+  ;; mur
+  mur                  ;; jeu de donnees GIS
+  cm-par-patch         ;; resolution : 1 patch = cm-par-patch cm de mur
+  sol-y                ;; ycor du sol (prise la plus basse du mur)
+  sommet-y             ;; ycor de la prise la plus haute de la voie choisie
+  ;; morphologie du grimpeur (en patches, calculee depuis les sliders)
+  longueur-bras longueur-jambe   ;; epaule -> main, hanche -> pied
+  epaule-dx epaule-dy            ;; position de l'epaule droite par rapport au CG
+  hanche-dx hanche-dy            ;; position de la hanche droite par rapport au CG
+  ;; constantes du modele (voir definir-constantes)
+  marge-adherence-cm iterations-cg max-mouvements
+  part-mains-vertical part-mains-par-degre gain-technique-pieds surcout-adherence
+  seuil-effort-repos recuperation taux-fatigue capacite-min-fatigue seuil-lacher plage-lacher
+  ;; etat de la simulation
+  cg                   ;; la tortue centre de gravite
+  issue                ;; "en cours", "sommet", "chute", "bloque", "abandon" ou "depart impossible"
+  hauteur-max-cm       ;; plus haute prise atteinte par une main, en cm au-dessus du sol
+  graine-utilisee      ;; graine aleatoire de cette simulation (pour la rejouer)
 ]
 
-prises-own [ couleur-nom cotation adherence type-prise devers panneau voie ]
-;; voie : identifiant <mur>_<couleur>_<cotation> (ex. lmu_rose_4c), cotation francaise (ex. 5b+)
-;; devers en degres (0 = vertical, > 0 = devers, < 0 = dalle) ; adherence de 1 (lisse) a 5 (rugueuse)
-membres-own [ role prise-tenue attache coude ]   ;; role : "cg" "mg" "md" "pg" "pd"
-;; attache = articulation epaule/hanche du membre, coude = articulation coude/genou (non utilises par le cg)
+prises-own [
+  voie                 ;; identifiant <mur>_<couleur>_<cotation>, ex. lmu_rose_4c
+  couleur-nom cotation
+  type-prise           ;; jug, crimp, sloper, pinch, mono, jib
+  devers               ;; degres : 0 vertical, > 0 devers, < 0 dalle
+  panneau
+  adherence            ;; qualite d'accroche 1 a 5 (pas encore saisie, non utilisee)
+]
 
-;; zoom (slider de l'interface) = nombre de pixels d'ecran par cm de mur
-;; voie-choisie (chooser de l'interface) = identifiant de la voie que le grimpeur a le droit d'utiliser
+membres-own [
+  role                 ;; "mg" "md" "pg" "pd"
+  type-appui           ;; "prise", "sol" (depart) ou "adherence" (pied sur le mur nu)
+  prise-tenue          ;; la prise sous le membre, nobody au sol ou en adherence
+  derniere-prise       ;; prise quittee au mouvement precedent (interdite au mouvement suivant)
+  charge               ;; kg portes par ce membre pendant le mouvement en cours (mains seulement)
+  energie              ;; reserve de l'avant-bras, 0 a 100 (mains seulement)
+  attache coude        ;; articulations dessinees : epaule/hanche et coude/genou
+]
+
+;; Elements de l'interface :
+;;   voie-choisie (chooser), taille-cm, ape-index, poids-kg, force-main-kg, endurance,
+;;   lecture-voie, technique-pieds, graine, zoom (sliders), pieds-libres? (switch)
+
+
+;; =====================================================================
+;; 2. INITIALISATION
+;; =====================================================================
 
 to setup
   clear-all
+  initialiser-graine
+  definir-constantes
   set cm-par-patch 2
-  set rayon-fond-cm 40
-  set liaison-max-cm 120
-  set taille-prise 14
-  set formes-prises ["jug" "crimp" "sloper" "pinch" "mono" "jib"]
   charger-mur
   creer-prises
   colorier-fond
-  set portee-bras-cm 130
-  set portee-jambe-cm 110
-  set hauteur-min-cg-cm 20
-  calculer-apparence
+  calculer-morphologie
   creer-grimpeur
-  afficher-diagnostic
+  creer-corps
+  dessiner-corps
+  print (word "Voie " voie-choisie " : " (count prises-de-la-voie) " prises, sommet a "
+              (round hauteur-cm sommet-y) " cm. Depart : " issue)
   reset-ticks
 end
 
-;; change la taille d'affichage sans tout recharger
-to appliquer-zoom
-  set-patch-size zoom * cm-par-patch
+;; graine = 0 : graine tiree au hasard, notee dans graine-utilisee pour pouvoir rejouer
+to initialiser-graine
+  set graine-utilisee ifelse-value (graine = 0) [ new-seed ] [ graine ]
+  random-seed graine-utilisee
 end
 
-;; ---------------------------------------------------------------
-;; Charge le shapefile et adapte le monde NetLogo a la taille du mur
-;; ---------------------------------------------------------------
+;; Hypotheses chiffrees du modele, a calibrer (documentation/conception.md)
+to definir-constantes
+  set marge-adherence-cm 40    ;; un pied en adherence reste au moins 40 cm sous sa hanche (jambe assez tendue pour pousser)
+  set iterations-cg 40         ;; iterations de la recherche de position du CG
+  set max-mouvements 400       ;; au-dela, le grimpeur abandonne
+  ;; repartition du poids : part portee par les mains
+  set part-mains-vertical 0.20 ;; mur vertical, pieds sur prises, technique de pieds nulle
+  set part-mains-par-degre 0.01 ;; + 1 % du poids par degre de devers moyen des appuis
+  set gain-technique-pieds 0.10 ;; - 10 % avec une technique de pieds parfaite
+  set surcout-adherence 0.15   ;; + 15 % par pied en adherence (moins si bonne technique)
+  ;; fatigue des avant-bras (effort relatif r = charge / capacite de la main)
+  set seuil-effort-repos 0.30  ;; en dessous de 30 % de sa capacite, la main recupere
+  set recuperation 4           ;; energie regagnee par mouvement au repos
+  set taux-fatigue 12          ;; energie perdue par mouvement, pour r - 0.3 = 1 et endurance 1
+  set capacite-min-fatigue 0.30 ;; a energie nulle, il reste 30 % de la capacite
+  set seuil-lacher 0.90        ;; la main peut lacher au-dela de 90 % de sa capacite effective
+  set plage-lacher 0.30        ;; ... et lache a coup sur au-dela de 120 %
+end
+
+;; charge le shapefile et adapte le monde a la taille du mur
 to charger-mur
   set mur gis:load-dataset "../data/processed/mur_lmu.shp"   ;; produit par analyse/01_preparation_donnees.py
-  set noms-champs gis:property-names mur
-  let env gis:envelope-of mur                ;; [xmin xmax ymin ymax] en cm
-  let marge 40
+  let marge 120                                ;; cm de marge autour des prises (le corps peut deborder)
+  let env gis:envelope-of mur                  ;; [xmin xmax ymin ymax] en cm
   let xmin (item 0 env) - marge
-  let xmax (item 1 env) + marge
   let ymin (item 2 env) - marge
-  let ymax (item 3 env) + marge
-  let nb-x ceiling ((xmax - xmin) / cm-par-patch)
-  let nb-y ceiling ((ymax - ymin) / cm-par-patch)
+  let nb-x ceiling (((item 1 env) + marge - xmin) / cm-par-patch)
+  let nb-y ceiling (((item 3 env) + marge - ymin) / cm-par-patch)
   resize-world 0 (nb-x - 1) 0 (nb-y - 1)
   set-patch-size zoom * cm-par-patch
   gis:set-world-envelope (list xmin (xmin + nb-x * cm-par-patch) ymin (ymin + nb-y * cm-par-patch))
 end
 
-;; ---------------------------------------------------------------
-;; Cree une tortue par prise (forme = type, couleur = couleur saisie)
-;; ---------------------------------------------------------------
+;; une tortue par prise du shapefile
 to creer-prises
   foreach gis:feature-list-of mur [ f ->
-    let sommets gis:vertex-lists-of f
-    if not empty? sommets [
-      let loc gis:location-of (first (first sommets))
-      if not empty? loc [
-        create-prises 1 [
-          setxy (item 0 loc) (item 1 loc)
-          set couleur-nom lire f "couleur" "COULEUR"
-          set cotation    lire f "cotation" "COTATION"
-          set adherence   lire f "adherence" "ADHERENCE"
-          set devers      lire f "devers" "DEVERS"
-          set panneau     lire f "panneau" "PANNEAU"
-          set voie        minuscules (word lire f "voie" "VOIE")   ;; minuscules retire aussi les espaces de remplissage du .dbf
-          let t0 lire f "type" "TYPE"
-          set type-prise minuscules (word t0)
-          ifelse member? type-prise formes-prises
-            [ set shape type-prise ]
-            [ set shape "circle" ]
-          set color couleur-netlogo couleur-nom
-          set size taille-prise * facteur-taille shape
+    let loc gis:location-of (first (first gis:vertex-lists-of f))
+    create-prises 1 [
+      setxy (item 0 loc) (item 1 loc)
+      set voie        minuscules (word lire f "voie")
+      set couleur-nom minuscules (word lire f "couleur")
+      set cotation    lire f "cotation"
+      set type-prise  minuscules (word lire f "type")
+      set devers      nombre lire f "devers"
+      set panneau     lire f "panneau"
+      set adherence   nombre lire f "adherence"
+      set shape ifelse-value (member? type-prise ["jug" "crimp" "sloper" "pinch" "mono" "jib"]) [ type-prise ] [ "circle" ]
+      set color couleur-netlogo couleur-nom
+      set size en-patches (28 * facteur-taille type-prise)
+    ]
+  ]
+  set sol-y min [ycor] of prises
+  set sommet-y max [ycor] of prises-de-la-voie
+end
+
+;; Depart : pieds au sol sous la voie, mains sur la paire de prises la plus haute atteignable
+to creer-grimpeur
+  let x-depart mean map [ p -> [xcor] of p ] sublist (sort-on [ycor] prises-de-la-voie) 0 3
+  create-centres-gravite 1 [
+    set cg self
+    setxy x-depart (sol-y + en-patches (0.55 * taille-cm))   ;; CG debout : 55 % de la taille
+    set shape "circle"
+    set color pink
+    set size en-patches 10
+  ]
+  foreach ["pg" "pd" "mg" "md"] [ r ->        ;; cet ordre est celui de configuration-actuelle
+    create-membres 1 [
+      set role r
+      set prise-tenue nobody
+      set derniere-prise nobody
+      set energie 100
+      set charge 0
+      set shape ifelse-value (main? r) [ "main" ] [ "pied" ]
+      set color ifelse-value (main? r) [ cyan ] [ magenta ]
+      set size en-patches ((ifelse-value (main? r) [ 0.15 ] [ 0.17 ]) * taille-cm)
+    ]
+  ]
+  ask membre-de "pg" [ poser-au-sol (x-depart - en-patches 15) ]
+  ask membre-de "pd" [ poser-au-sol (x-depart + en-patches 15) ]
+  set hauteur-max-cm 0
+  set issue ifelse-value poser-les-mains-au-depart [ "en cours" ] [ "depart impossible" ]
+end
+
+to poser-au-sol [x]   ;; membre
+  setxy x sol-y
+  set type-appui "sol"
+end
+
+;; cherche la paire de prises (gauche, droite) la plus haute compatible avec les pieds au sol ;
+;; rapporte false si aucune paire n'est atteignable
+to-report poser-les-mains-au-depart
+  let y-cg [ycor] of cg
+  let atteignables sort prises-de-la-voie with [
+    ycor > (y-cg - en-patches 20) and ycor < (y-cg + epaule-dy + longueur-bras + en-patches 20) ]
+  let meilleure-somme -1
+  let meilleur-depart []
+  foreach atteignables [ a ->
+    foreach atteignables [ b ->
+      if a != b and [xcor] of a <= [xcor] of b [
+        let appuis (list (appui-de membre-de "pg") (appui-de membre-de "pd")
+                         (list "mg" [xcor] of a [ycor] of a "prise")
+                         (list "md" [xcor] of b [ycor] of b "prise"))
+        let pos-cg placer-cg appuis ([xcor] of cg) (y-cg + en-patches 30)
+        if (not empty? pos-cg) and ([ycor] of a + [ycor] of b > meilleure-somme) [
+          set meilleure-somme [ycor] of a + [ycor] of b
+          set meilleur-depart (list a b pos-cg)
         ]
       ]
     ]
   ]
+  if empty? meilleur-depart [ report false ]
+  ask membre-de "mg" [ saisir item 0 meilleur-depart ]
+  ask membre-de "md" [ saisir item 1 meilleur-depart ]
+  ask cg [ setxy (item 0 item 2 meilleur-depart) (item 1 item 2 meilleur-depart) ]
+  set hauteur-max-cm max [ hauteur-cm ycor ] of membres with [ main? role ]
+  report true
 end
 
-;; ---------------------------------------------------------------
-;; Fond : gris partout (devers 0 par defaut), noir autour des prises
-;; en devers, et noir entre deux prises en devers proches (meme volume)
-;; ---------------------------------------------------------------
-to colorier-fond
-  ask patches [ set pcolor gray ]
-  let r rayon-fond-cm / cm-par-patch
-  let pentes prises with [ en-devers? ]
-  ask pentes [
-    ask patches in-radius r [ set pcolor black ]
-  ]
-  ask pentes [
-    let a self
-    ask other pentes with [ who > [who] of a and panneau = [panneau] of a and distance a < liaison-max-cm / cm-par-patch ] [
-      relier-fond ([xcor] of a) ([ycor] of a) xcor ycor r
-    ]
-  ]
+to saisir [p]   ;; membre : se pose sur la prise p
+  move-to p
+  set prise-tenue p
+  set type-appui "prise"
 end
 
-;; noircit tous les patches situes a moins de r patches du segment (x1,y1)-(x2,y2)
-to relier-fond [x1 y1 x2 y2 r]
-  let vx x2 - x1
-  let vy y2 - y1
-  let l2 vx * vx + vy * vy
-  ask patches with [ pxcor >= (min (list x1 x2)) - r and pxcor <= (max (list x1 x2)) + r and
-                     pycor >= (min (list y1 y2)) - r and pycor <= (max (list y1 y2)) + r ] [
-    let t 0
-    if l2 > 0 [ set t max (list 0 (min (list 1 (((pxcor - x1) * vx + (pycor - y1) * vy) / l2)))) ]
-    let qx x1 + t * vx
-    let qy y1 + t * vy
-    if sqrt ((pxcor - qx) ^ 2 + (pycor - qy) ^ 2) <= r [ set pcolor black ]
-  ]
-end
 
-to-report en-devers?
-  report (is-number? devers) and (devers != 0)
-end
+;; =====================================================================
+;; 3. BOUCLE PRINCIPALE : un mouvement de membre par tick
+;; =====================================================================
+;; Un tick :
+;;   1. le grimpeur choisit un mouvement (un membre, une destination) ;
+;;   2. pendant le mouvement, les 3 autres membres portent le poids :
+;;      les mains se fatiguent et peuvent lacher (chute) ;
+;;   3. le membre se pose et le CG se replace.
 
-;; ---------------------------------------------------------------
-;; GRIMPEUR : 5 agents (cg, mg, md, pg, pd) + un corps dessine autour
-;; ---------------------------------------------------------------
-to creer-grimpeur
-  set arrive? false
-  let permises prises-permises
-  if count permises < 5 [
-    user-message (word "Pas assez de prises sur la voie " voie-choisie " (il en faut au moins 5)")
-    stop
-  ]
-  set sommet-y max [ycor] of permises
-  let depart min-one-of permises [ycor]
-
-  foreach ["cg" "mg" "md" "pg" "pd"] [ r ->
-    create-membres 1 [
-      set role r
-      set prise-tenue nobody
-      set attache nobody
-      set coude nobody
-      if r = "cg"             [ set shape "torse" set color pink    set size taille-torse ]
-      if r = "mg" or r = "md" [ set shape "main"  set color cyan    set size taille-main ]
-      if r = "pg" or r = "pd" [ set shape "pied"  set color magenta set size taille-pied ]
-    ]
-  ]
-  set cg one-of membres with [ role = "cg" ]
-  ask cg [ setxy ([xcor] of depart) ([ycor] of depart + 40 / cm-par-patch) ]
-
-  ;; prise initiale : pieds sous le CG, mains au-dessus, les plus proches
-  let cx [xcor] of cg
-  let cy [ycor] of cg
-  foreach ["pg" "pd" "mg" "md"] [ r ->
-    let m one-of membres with [ role = r ]
-    let libres permises with [ prise-libre? ]
-    let filtre ifelse-value (pied? r)
-      [ libres with [ ycor <= cy ] ]
-      [ libres with [ ycor >= cy ] ]
-    if not any? filtre [ set filtre libres ]
-    let cible min-one-of filtre [ dist xcor ycor cx cy ]
-    ask m [ set prise-tenue cible move-to cible ]
-  ]
-  recentrer-cg
-
-  ;; liens CG -> membres (le squelette du modele ; caches par defaut)
-  ask cg [
-    create-segments-with other membres [ set color pink set hidden? (not afficher-liens?) ]
-  ]
-
-  ;; corps : articulations + os, puis premiere mise en place
-  creer-corps
-  dessiner-corps
-end
-
-;; ---------------------------------------------------------------
-;; Boucle principale : un mouvement de membre par tick
-;; ---------------------------------------------------------------
 to go
-  if arrive? [ stop ]
-  ifelse faire-un-mouvement
-    [
-      tick
-      if arrive? [ print (word "Sommet atteint en " ticks " mouvements") ]
-    ]
-    [
-      print "Grimpeur bloque : aucune prise atteignable"
-      stop
-    ]
+  if issue != "en cours" [ stop ]
+  let mouvement choisir-mouvement
+  if empty? mouvement [ terminer "bloque" stop ]
+  tick
+  porter-le-poids (item 1 mouvement)
+  if une-main-lache? [ terminer "chute" stop ]
+  executer mouvement
+  verifier-invariants
+  if sommet-atteint? [ terminer "sommet" stop ]
+  if ticks >= max-mouvements [ terminer "abandon" ]
 end
 
-;; essaie de deplacer un membre (le plus bas d'abord) ; rapporte true si un mouvement a eu lieu
-to-report faire-un-mouvement
-  let ordre sort-on [ [ycor] of prise-tenue ] (membres with [ role != "cg" ])
-  foreach ordre [ m ->
-    let cur [ [ycor] of prise-tenue ] of m
-    let cands prises-permises with [ prise-libre? and ycor > cur and valide? m self ]
-    if any? cands [
-      poser m (max-one-of cands [ ycor ])
-      report true
-    ]
+;; mouvement = [score membre x y prise type-appui cg-x cg-y] (voir section 5)
+to executer [mouvement]
+  let m item 1 mouvement
+  ask m [
+    set derniere-prise prise-tenue
+    set prise-tenue item 4 mouvement
+    set type-appui item 5 mouvement
+    setxy (item 2 mouvement) (item 3 mouvement)
   ]
-  report false
-end
-
-to poser [m p]
-  ask m [ set prise-tenue p move-to p ]
-  recentrer-cg
+  ask cg [ setxy (item 6 mouvement) (item 7 mouvement) ]
+  if main? [role] of m [ set hauteur-max-cm max (list hauteur-max-cm (hauteur-cm [ycor] of m)) ]
   dessiner-corps
-  if any? membres with [ (role = "mg" or role = "md") and [ycor] of prise-tenue >= sommet-y ] [
-    set arrive? true
-  ]
 end
 
-;; le CG est la moyenne des positions des 4 membres
-to recentrer-cg
-  let mb membres with [ role != "cg" ]
-  let cx mean [xcor] of mb
-  let cy mean [ycor] of mb
-  ask cg [ setxy cx cy ]
+to terminer [raison]
+  set issue raison
+  print (word "Fin (" raison ") apres " ticks " mouvements, hauteur max " precision hauteur-max-cm 0 " cm")
 end
 
-;; ---------------------------------------------------------------
-;; Regles du grimpeur
-;; ---------------------------------------------------------------
-;; le membre m peut-il se poser sur la prise p ? (portee + CG au-dessus des pieds)
-to-report valide? [m p]
-  let mb membres with [ role != "cg" ]
-  let pts [ (list role
-                  (ifelse-value (self = m) [ [xcor] of p ] [ [xcor] of prise-tenue ])
-                  (ifelse-value (self = m) [ [ycor] of p ] [ [ycor] of prise-tenue ])) ] of mb
-  let cx mean map [ pt -> item 1 pt ] pts
-  let cy mean map [ pt -> item 2 pt ] pts
-  let ok map [ pt ->
-    (dist cx cy (item 1 pt) (item 2 pt)) <= (portee-patches (item 0 pt))
-    and (ifelse-value (pied? (item 0 pt))
-          [ cy - (item 2 pt) >= hauteur-min-cg-cm / cm-par-patch ]
-          [ true ])
-  ] pts
-  report reduce [ [a b] -> a and b ] ok
+
+;; =====================================================================
+;; 4. MORPHOLOGIE ET GEOMETRIE DU CORPS
+;; =====================================================================
+;; Le grimpeur est un CG, 2 epaules et 2 hanches fixes par rapport au CG,
+;; et 4 membres de longueur maximale fixe.
+;; Une configuration (4 appuis) est possible s'il existe une position du CG telle que :
+;;   - chaque main est a moins de longueur-bras de son epaule,
+;;     chaque pied a moins de longueur-jambe de sa hanche ;
+;;   - chaque pied est sous sa hanche (40 cm sous la hanche en adherence) ;
+;;   - chaque main est au-dessus de sa hanche.
+
+;; proportions anthropometriques (Drillis et Contini, 1966), en fraction de la taille H
+to calculer-morphologie
+  set longueur-bras  en-patches (0.42 * taille-cm * ape-index)  ;; epaule -> centre de la main, elevation de l'epaule comprise
+  set longueur-jambe en-patches (0.53 * taille-cm)              ;; hanche -> plante du pied
+  set epaule-dx      en-patches (0.129 * taille-cm * ape-index) ;; demi-largeur d'epaules (0.259 H / 2)
+  set epaule-dy      en-patches (0.268 * taille-cm)             ;; epaules a 0.818 H, CG a 0.55 H
+  set hanche-dx      en-patches (0.095 * taille-cm)             ;; demi-largeur de hanches (0.191 H / 2)
+  set hanche-dy      en-patches (-0.02 * taille-cm)             ;; hanches a 0.53 H, juste sous le CG
 end
 
-;; une prise est autorisee si elle appartient a la voie choisie dans le chooser
-to-report prise-permise?
-  report voie = voie-choisie
-end
-
-to-report prises-permises
-  report prises with [ prise-permise? ]
-end
-
-;; une prise est libre si aucun membre du grimpeur ne la tient
-to-report prise-libre?
-  report not any? membres with [ prise-tenue = myself ]
+to-report main? [r]
+  report r = "mg" or r = "md"
 end
 
 to-report pied? [r]
   report r = "pg" or r = "pd"
 end
 
-to-report portee-patches [r]
-  report (ifelse-value (pied? r) [ portee-jambe-cm ] [ portee-bras-cm ]) / cm-par-patch
+to-report longueur [r]
+  report ifelse-value (main? r) [ longueur-bras ] [ longueur-jambe ]
 end
 
-;; distance euclidienne (evite le wrap du monde NetLogo)
+;; position de l'epaule (main) ou de la hanche (pied) du membre r, par rapport au CG
+to-report attache-dx [r]
+  let cote ifelse-value (r = "mg" or r = "pg") [ -1 ] [ 1 ]
+  report cote * (ifelse-value (main? r) [ epaule-dx ] [ hanche-dx ])
+end
+
+to-report attache-dy [r]
+  report ifelse-value (main? r) [ epaule-dy ] [ hanche-dy ]
+end
+
+;; un appui = [role x y type-appui]
+to-report appui-de [m]
+  report [ (list role xcor ycor type-appui) ] of m
+end
+
+to-report configuration-actuelle
+  report map [ k -> appui-de k ] sort membres
+end
+
+;; la configuration actuelle, ou le membre m serait pose en (x, y)
+to-report configuration-avec [m x y type-a]
+  report map [ k -> ifelse-value (k = m) [ (list [role] of k x y type-a) ] [ appui-de k ] ] sort membres
+end
+
+;; bornes verticales du CG imposees par un appui
+to-report cg-y-min [appui]   ;; pied : le pied reste sous la hanche
+  let marge ifelse-value (item 3 appui = "adherence") [ en-patches marge-adherence-cm ] [ 0 ]
+  report (item 2 appui) + marge - hanche-dy
+end
+
+to-report cg-y-max [appui]   ;; main : la main reste au-dessus de la hanche
+  report (item 2 appui) - hanche-dy
+end
+
+;; Cherche une position du CG compatible avec les 4 appuis, en partant de (x0, y0).
+;; Methode des projections successives : on ramene le CG dans chaque contrainte a tour de role.
+;; Toutes les contraintes etant convexes (disques, demi-plans), cela converge vers une position
+;; valide s'il en existe une. Rapporte [x y], ou [] si la configuration est impossible.
+to-report placer-cg [appuis x0 y0]
+  let cx x0
+  let cy y0
+  repeat iterations-cg [
+    foreach appuis [ a ->
+      let r item 0 a
+      ;; contrainte de portee : le CG doit etre dans un disque centre sur l'appui decale de l'attache
+      let centre-x (item 1 a) - attache-dx r
+      let centre-y (item 2 a) - attache-dy r
+      let d dist cx cy centre-x centre-y
+      if d > (longueur r) [
+        set cx centre-x + (cx - centre-x) * (longueur r) / d
+        set cy centre-y + (cy - centre-y) * (longueur r) / d
+      ]
+      ;; contrainte verticale
+      ifelse pied? r
+        [ set cy max (list cy (cg-y-min a)) ]
+        [ set cy min (list cy (cg-y-max a)) ]
+    ]
+  ]
+  report ifelse-value (configuration-valide? appuis cx cy) [ (list cx cy) ] [ [] ]
+end
+
+to-report configuration-valide? [appuis cx cy]
+  let tolerance en-patches 1
+  let valide? true
+  foreach appuis [ a ->
+    let r item 0 a
+    let portee-reelle dist (cx + attache-dx r) (cy + attache-dy r) (item 1 a) (item 2 a)
+    if portee-reelle > (longueur r) + tolerance [ set valide? false ]
+    if (pied? r) and cy < (cg-y-min a) - tolerance [ set valide? false ]
+    if (main? r) and cy > (cg-y-max a) + tolerance [ set valide? false ]
+  ]
+  report valide?
+end
+
+
+;; =====================================================================
+;; 5. CHOIX DES MOUVEMENTS
+;; =====================================================================
+;; Un mouvement candidat = [score membre x y prise type-appui cg-x cg-y].
+;; Score = gain de hauteur en cm, + 20 x coefficient de la prise pour une main,
+;;         - 15 pour un pied pose en adherence.
+;; Avec la probabilite lecture-voie, le grimpeur choisit le meilleur score ;
+;; sinon un mouvement possible au hasard.
+
+to-report choisir-mouvement
+  let candidats mouvements-possibles
+  if empty? candidats [ report [] ]
+  report ifelse-value (random-float 1 < lecture-voie)
+    [ first sort-by [ [a b] -> item 0 a > item 0 b ] candidats ]
+    [ one-of candidats ]
+end
+
+to-report mouvements-possibles
+  let candidats []
+  foreach sort membres [ m ->
+    set candidats sentence candidats (mouvements-vers-prises m)
+    if pied? [role] of m [ set candidats sentence candidats (mouvements-en-adherence m) ]
+  ]
+  report candidats
+end
+
+;; deplacements du membre m vers une prise
+to-report mouvements-vers-prises [m]
+  let r [role] of m
+  let reservoir ifelse-value (pied? r and pieds-libres?) [ prises ] [ prises-de-la-voie ]
+  let portee-max (longueur r) + (dist 0 0 (attache-dx r) (attache-dy r)) + (en-patches 60)
+  let candidats []
+  foreach sort reservoir with [ distance cg <= portee-max ] [ p ->
+    let gain-cm (hauteur-cm [ycor] of p) - (hauteur-cm [ycor] of m)
+    if gain-cm >= -10 and (prise-disponible? m p) [
+      let pos-cg placer-cg (configuration-avec m ([xcor] of p) ([ycor] of p) "prise")
+                           ([xcor] of cg) ([ycor] of cg + en-patches 20)
+      if not empty? pos-cg [
+        let bonus-prise ifelse-value (main? r) [ 20 * (coef-prise [type-prise] of p) ] [ 0 ]
+        set candidats lput (list (gain-cm + bonus-prise) m ([xcor] of p) ([ycor] of p) p "prise" (item 0 pos-cg) (item 1 pos-cg)) candidats
+      ]
+    ]
+  ]
+  report candidats
+end
+
+;; Une prise accepte au plus 2 membres du meme genre (2 mains ou 2 pieds), jamais une main et un pied.
+;; Un membre ne revient pas sur la prise qu'il vient de quitter (evite les allers-retours).
+to-report prise-disponible? [m p]
+  if p = [prise-tenue] of m or p = [derniere-prise] of m [ report false ]
+  let occupants membres with [ prise-tenue = p and self != m ]
+  if not any? occupants [ report true ]
+  let autre one-of occupants
+  report (count occupants = 1) and ((pied? [role] of autre) = (pied? [role] of m))
+end
+
+;; pied pose en adherence sur le mur nu, a la verticale de sa hanche, 20, 40 ou 60 cm plus haut
+to-report mouvements-en-adherence [m]
+  let r [role] of m
+  let x ([xcor] of cg) + (attache-dx r)
+  let candidats []
+  foreach [20 40 60] [ gain-cm ->
+    let y ([ycor] of m) + (en-patches gain-cm)
+    if mur-lisse? x y [
+      let pos-cg placer-cg (configuration-avec m x y "adherence") ([xcor] of cg) ([ycor] of cg + en-patches 20)
+      if not empty? pos-cg [
+        set candidats lput (list (gain-cm - 15) m x y nobody "adherence" (item 0 pos-cg) (item 1 pos-cg)) candidats
+      ]
+    ]
+  ]
+  report candidats
+end
+
+;; l'adherence est possible sur le mur vertical, pas dans une zone de devers (fond noir)
+to-report mur-lisse? [x y]
+  let p patch x y
+  report p != nobody and [pcolor] of p != black
+end
+
+
+;; =====================================================================
+;; 6. EFFORTS, FATIGUE ET CHUTE
+;; =====================================================================
+;; Pendant un mouvement, le poids est porte par les 3 autres membres.
+;; Les mains en portent une part (part-mains), partagee entre les mains en appui.
+;; Chaque main compare sa charge a sa capacite sur la prise (force-main-kg x coefficient du type).
+
+to porter-le-poids [membre-mobile]
+  ask membres [ set charge 0 ]
+  let appuis membres with [ self != membre-mobile ]
+  let mains-en-appui appuis with [ main? role ]
+  if not any? mains-en-appui [ stop ]
+  let charge-par-main (part-mains appuis) * poids-kg / (count mains-en-appui)
+  ask mains-en-appui [
+    set charge charge-par-main
+    fatiguer
+  ]
+end
+
+;; part du poids portee par les mains : plus le mur est deversant, plus les mains travaillent ;
+;; une bonne technique de pieds soulage les mains ; un pied en adherence les charge
+to-report part-mains [appuis]
+  if not any? appuis with [ pied? role ] [ report 1 ]
+  let devers-moyen mean [ devers-sous-membre ] of appuis
+  let nb-adherence count appuis with [ type-appui = "adherence" ]
+  let part part-mains-vertical
+           + part-mains-par-degre * max (list devers-moyen 0)
+           - gain-technique-pieds * technique-pieds
+           + surcout-adherence * (1 - technique-pieds) * nb-adherence
+  report borne part 0.05 1
+end
+
+to-report devers-sous-membre   ;; membre
+  report ifelse-value (prise-tenue = nobody) [ 0 ] [ [devers] of prise-tenue ]
+end
+
+;; charge maximale (kg) que la main tient sur sa prise, sans fatigue
+to-report capacite   ;; membre (main)
+  report force-main-kg * (coef-prise [type-prise] of prise-tenue)
+end
+
+;; l'avant-bras recupere sous 30 % de sa capacite, se fatigue au-dessus ;
+;; l'endurance (1 a 5) divise la vitesse de fatigue
+to fatiguer   ;; membre (main)
+  let effort charge / capacite
+  ifelse effort < seuil-effort-repos
+    [ set energie min (list 100 (energie + recuperation)) ]
+    [ set energie max (list 0 (energie - taux-fatigue * (effort - seuil-effort-repos) / (0.5 + endurance / 2))) ]
+end
+
+;; une main fatiguee ne garde qu'une partie de sa capacite ;
+;; au-dela de 90 % de cette capacite effective, la probabilite de lacher augmente
+to-report proba-lacher   ;; membre (main)
+  let capacite-effective capacite * (capacite-min-fatigue + (1 - capacite-min-fatigue) * energie / 100)
+  report borne ((charge / capacite-effective - seuil-lacher) / plage-lacher) 0 1
+end
+
+to-report une-main-lache?
+  report any? membres with [ main? role and charge > 0 and random-float 1 < proba-lacher ]
+end
+
+;; coefficient de prehension par type de prise (1 = bac)
+to-report coef-prise [t]
+  if t = "jug"    [ report 1.0 ]
+  if t = "pinch"  [ report 0.75 ]
+  if t = "crimp"  [ report 0.7 ]
+  if t = "sloper" [ report 0.65 ]
+  if t = "jib"    [ report 0.5 ]
+  if t = "mono"   [ report 0.4 ]
+  report 0.5
+end
+
+
+;; =====================================================================
+;; 7. INDICATEURS ET VERIFICATIONS
+;; =====================================================================
+
+to-report sommet-atteint?
+  report any? membres with [ main? role and prise-tenue != nobody and [ycor] of prise-tenue >= sommet-y ]
+end
+
+to-report reussite?
+  report issue = "sommet"
+end
+
+to-report energie-de [r]   ;; pour les moniteurs et les courbes
+  let m membre-de r
+  report ifelse-value (m = nobody) [ 0 ] [ [energie] of m ]
+end
+
+to-report energie-min
+  report min [energie] of membres with [ main? role ]
+end
+
+;; Invariants verifies apres chaque mouvement : arrete la simulation en cas de violation
+to verifier-invariants
+  if not configuration-valide? configuration-actuelle ([xcor] of cg) ([ycor] of cg)
+    [ error (word "Invariant viole au tick " ticks " : un membre est hors de portee ou mal place") ]
+  ask prises [
+    let occupants membres with [ prise-tenue = myself ]
+    if count occupants > 2 or (any? occupants with [ main? role ] and any? occupants with [ pied? role ])
+      [ error (word "Invariant viole au tick " ticks " : prise " who " mal occupee") ]
+  ]
+  ask membres with [ main? role ] [
+    if type-appui != "prise" [ error (word "Invariant viole : la main " role " n'est pas sur une prise") ]
+    if energie < 0 or energie > 100 [ error (word "Invariant viole : energie de " role " hors de [0, 100]") ]
+  ]
+end
+
+
+;; =====================================================================
+;; 8. AFFICHAGE
+;; =====================================================================
+
+;; change la taille d'affichage sans tout recharger (zoom = pixels par cm)
+to appliquer-zoom
+  set-patch-size zoom * cm-par-patch
+end
+
+;; fond gris = mur vertical ; fond noir = zone en devers (autour des prises en devers,
+;; et entre deux prises en devers proches du meme panneau, supposees sur le meme volume)
+to colorier-fond
+  let rayon en-patches 40
+  let liaison-max en-patches 120
+  ask patches [ set pcolor gray ]
+  let en-devers prises with [ devers > 0 ]
+  ask en-devers [ ask patches in-radius rayon [ set pcolor black ] ]
+  ask en-devers [
+    let a self
+    ask other en-devers with [ who > [who] of a and panneau = [panneau] of a and distance a < liaison-max ]
+      [ noircir-segment ([xcor] of a) ([ycor] of a) xcor ycor rayon ]
+  ]
+end
+
+;; noircit les patches a moins de r du segment (x1, y1) - (x2, y2)
+to noircir-segment [x1 y1 x2 y2 r]
+  let vx x2 - x1
+  let vy y2 - y1
+  let l2 vx * vx + vy * vy
+  ask patches with [ pxcor >= (min (list x1 x2)) - r and pxcor <= (max (list x1 x2)) + r and
+                     pycor >= (min (list y1 y2)) - r and pycor <= (max (list y1 y2)) + r ] [
+    let k borne (((pxcor - x1) * vx + (pycor - y1) * vy) / l2) 0 1   ;; projection sur le segment
+    if (dist pxcor pycor (x1 + k * vx) (y1 + k * vy)) <= r [ set pcolor black ]
+  ]
+end
+
+;; Corps dessine (sans effet sur les regles) : un torse, et pour chaque membre
+;; une attache (epaule/hanche), un coude/genou et deux os de longueurs egales.
+to creer-corps
+  create-articulations 1 [ set shape "torse" set color pink set size taille-torse ]
+  foreach sort membres [ m ->
+    let jambe? pied? [role] of m
+    let couleur ifelse-value jambe? [ magenta ] [ cyan ]
+    let epaisseur en-patches ((ifelse-value jambe? [ 0.07 ] [ 0.05 ]) * taille-cm)
+    let att nouvelle-articulation (couleur + 2) (1.3 * epaisseur)
+    let cou nouvelle-articulation (couleur + 2) (1.2 * epaisseur)
+    ask m [ set attache att set coude cou ]
+    ask att [ create-segment-corps-with cou [ set color couleur set thickness epaisseur ] ]
+    ask cou [ create-segment-corps-with m   [ set color couleur set thickness epaisseur ] ]
+  ]
+end
+
+to-report nouvelle-articulation [couleur diametre]
+  let a nobody
+  create-articulations 1 [ set shape "articulation" set color couleur set size diametre set a self ]
+  report a
+end
+
+;; Le shape "torse" (boite de 300) a ses epaules 56 unites au-dessus de son centre
+;; et ses hanches 72 unites en dessous : on l'agrandit pour coller a la morphologie.
+to-report taille-torse
+  report (epaule-dy - hanche-dy) * 300 / 128
+end
+
+to dessiner-corps
+  let cx [xcor] of cg
+  let cy [ycor] of cg
+  ask articulations with [ shape = "torse" ]
+    [ placer-dans-le-monde cx (cy + epaule-dy - 56 / 300 * taille-torse) ]
+  ask membres [
+    let ax cx + attache-dx role
+    let ay cy + attache-dy role
+    let pli-vertical ifelse-value (main? role) [ -0.5 ] [ 0.3 ]   ;; coude vers le bas, genou vers le haut
+    let cote ifelse-value (role = "mg" or role = "pg") [ -1 ] [ 1 ]
+    let pos-coude position-coude ax ay xcor ycor (longueur role) cote pli-vertical
+    ask attache [ placer-dans-le-monde ax ay ]
+    ask coude [ placer-dans-le-monde (item 0 pos-coude) (item 1 pos-coude) ]
+    ;; main / pied dans le prolongement de l'avant-bras / du tibia
+    if (dist xcor ycor (item 0 pos-coude) (item 1 pos-coude)) > 0.001
+      [ set heading atan (xcor - item 0 pos-coude) (ycor - item 1 pos-coude) ]
+  ]
+end
+
+;; Coude (ou genou) d'un membre a deux os egaux, de l'attache (sx, sy) a l'extremite (tx, ty).
+;; Des deux positions possibles, on garde celle qui part du cote (cote, pli-vertical).
+to-report position-coude [sx sy tx ty longueur-totale cote pli-vertical]
+  let vx tx - sx
+  let vy ty - sy
+  let d sqrt (vx * vx + vy * vy)
+  let milieu-x (sx + tx) / 2
+  let milieu-y (sy + ty) / 2
+  if d >= longueur-totale or d < 0.001 [ report (list milieu-x milieu-y) ]   ;; membre tendu
+  let fleche sqrt ((longueur-totale / 2) ^ 2 - (d / 2) ^ 2)
+  let px (- vy) / d                         ;; perpendiculaire unitaire au membre
+  let py vx / d
+  if px * cote + py * pli-vertical < 0 [ set px (- px) set py (- py) ]
+  report (list (milieu-x + fleche * px) (milieu-y + fleche * py))
+end
+
+to placer-dans-le-monde [x y]   ;; tortue : setxy sans sortir du monde
+  setxy (borne x min-pxcor max-pxcor) (borne y min-pycor max-pycor)
+end
+
+to-report couleur-netlogo [nom]
+  if nom = "jaune"  [ report yellow ]
+  if nom = "orange" [ report orange ]
+  if nom = "vert"   [ report green ]
+  if nom = "bleu"   [ report blue ]
+  if nom = "rouge"  [ report red ]
+  if nom = "noir"   [ report black ]
+  if nom = "violet" [ report violet ]
+  if nom = "blanc"  [ report white ]
+  if nom = "rose"   [ report pink ]
+  report brown
+end
+
+;; les petites prises sont dessinees plus petites
+to-report facteur-taille [forme]
+  if forme = "jug" or forme = "sloper" [ report 1.3 ]
+  if forme = "mono" [ report 0.8 ]
+  if forme = "jib"  [ report 0.6 ]
+  report 1.0
+end
+
+
+;; =====================================================================
+;; 9. LECTURE DES DONNEES ET UTILITAIRES
+;; =====================================================================
+
+to-report prises-de-la-voie
+  report prises with [ voie = voie-choisie ]
+end
+
+to-report membre-de [r]
+  report one-of membres with [ role = r ]
+end
+
+;; lit un attribut du shapefile (NetLogo peut rendre les noms de champs en majuscules)
+to-report lire [f nom]
+  let noms gis:property-names mur
+  if member? nom noms [ report gis:property-value f nom ]
+  let nom-maj majuscules nom
+  if member? nom-maj noms [ report gis:property-value f nom-maj ]
+  report ""
+end
+
+to-report nombre [v]   ;; les champs numeriques du .dbf peuvent etre lus comme du texte
+  report ifelse-value (is-number? v) [ v ] [ read-from-string v ]
+end
+
+to-report en-patches [cm]
+  report cm / cm-par-patch
+end
+
+to-report hauteur-cm [y]   ;; hauteur au-dessus du sol, en cm
+  report (y - sol-y) * cm-par-patch
+end
+
 to-report dist [x1 y1 x2 y2]
   report sqrt ((x1 - x2) ^ 2 + (y1 - y2) ^ 2)
 end
 
-;; ---------------------------------------------------------------
-;; CORPS DU GRIMPEUR (partie purement visuelle, sans effet sur les regles)
-;;   - cg      : shape "torse" (tronc + tete), toujours droit
-;;   - mains   : shape "main", orientee dans le prolongement de l'avant-bras
-;;   - pieds   : shape "pied", oriente dans le prolongement du tibia
-;;   - epaules / hanches / coudes / genoux : tortues "articulations"
-;;   - bras et jambes : liens epais (tiges) epaule -> coude -> main, hanche -> genou -> pied
-;; ---------------------------------------------------------------
-to calculer-apparence
-  let rapport-torse 0.6      ;; taille du shape torse / portee d'un bras (a modifier pour un grimpeur plus gros ou plus petit)
-  set afficher-liens? false  ;; true pour voir aussi les liens CG -> membres (refaire setup)
-  set taille-torse rapport-torse * portee-bras-cm / cm-par-patch
-  set taille-main  0.20 * taille-torse
-  set taille-pied  0.24 * taille-torse
-  set epaisseur-bras  0.07 * taille-torse
-  set epaisseur-jambe 0.09 * taille-torse
-  ;; un membre tendu au maximum (portee depuis le CG) doit encore atteindre sa prise depuis l'epaule/la hanche
-  let decal-bras  decalage-attache "mg"
-  let decal-jambe decalage-attache "pg"
-  set longueur-bras  (portee-patches "mg") + (dist 0 0 (item 0 decal-bras) (item 1 decal-bras))
-  set longueur-jambe (portee-patches "pg") + (dist 0 0 (item 0 decal-jambe) (item 1 decal-jambe))
+to-report borne [v mini maxi]
+  report max (list mini (min (list v maxi)))
 end
 
-;; cree les 8 articulations et les 8 os (une seule fois, dans setup)
-to creer-corps
-  foreach ["mg" "md" "pg" "pd"] [ r ->
-    let m one-of membres with [ role = r ]
-    let coul-membre ifelse-value (pied? r) [ magenta ] [ cyan ]
-    let ep ifelse-value (pied? r) [ epaisseur-jambe ] [ epaisseur-bras ]
-    let att creer-articulation (coul-membre + 2) (1.6 * ep)
-    let cou creer-articulation (coul-membre + 2) (1.3 * ep)
-    ask m [ set attache att set coude cou ]
-    ask att [ create-tige-with cou [ set color coul-membre set thickness ep ] ]
-    ask cou [ create-tige-with m   [ set color coul-membre set thickness ep ] ]
-  ]
-end
-
-;; cree une articulation et la rapporte
-to-report creer-articulation [coul diam]
-  let a nobody
-  create-articulations 1 [
-    set shape "articulation"
-    set color coul
-    set size diam
-    set a self
-  ]
-  report a
-end
-
-;; repositionne tout le corps d'apres la position du CG et des 4 membres
-to dessiner-corps
-  let cx [xcor] of cg
-  let cy [ycor] of cg
-  ask membres with [ role != "cg" ] [
-    let cote cote-membre role
-    let decalage decalage-attache role
-    let ax cx + (item 0 decalage)
-    let ay cy + (item 1 decalage)
-    let longueur ifelse-value (pied? role) [ longueur-jambe ] [ longueur-bras ]
-    ;; direction preferee du pli : vers l'exterieur, et vers le bas pour un coude / vers le haut pour un genou
-    let pref-y ifelse-value (pied? role) [ 0.3 ] [ -0.5 ]
-    let pos-coude position-coude ax ay xcor ycor longueur cote pref-y
-    let coude-x item 0 pos-coude
-    let coude-y item 1 pos-coude
-    ask attache [ placer-borne ax ay ]
-    ask coude   [ placer-borne coude-x coude-y ]
-    ;; main / pied dans le prolongement de l'avant-bras / du tibia
-    let vx xcor - coude-x
-    let vy ycor - coude-y
-    if (abs vx) + (abs vy) > 0.0001 [ set heading atan vx vy ]
-  ]
-end
-
-;; position du coude (ou du genou) d'un membre a deux os egaux,
-;; de l'attache (sx, sy) a l'extremite (tx, ty), pour une longueur totale donnee.
-;; cote : -1 gauche / +1 droite ; (cote, pref-y) = direction preferee du pli
-to-report position-coude [sx sy tx ty longueur cote pref-y]
-  let vx tx - sx
-  let vy ty - sy
-  let d sqrt (vx * vx + vy * vy)
-  let demi longueur / 2
-  let milx (sx + tx) / 2
-  let mily (sy + ty) / 2
-  ;; membre tendu (ou trop court pour atteindre) : pas de pli, le coude est au milieu
-  if d >= longueur [ report (list milx mily) ]
-  let h sqrt (demi * demi - (d / 2) * (d / 2))     ;; fleche du pli
-  ;; direction perpendiculaire (unitaire) au membre
-  let px cote
-  let py 0
-  if d > 0.0001 [
-    set px (-1 * vy) / d
-    set py vx / d
-  ]
-  ;; des deux solutions, on garde celle qui va vers la direction preferee
-  if (px * cote + py * pref-y) < 0 [
-    set px (-1 * px)
-    set py (-1 * py)
-  ]
-  report (list (milx + h * px) (mily + h * py))
-end
-
-;; -1 pour les membres de gauche, +1 pour ceux de droite
-to-report cote-membre [r]
-  report ifelse-value (r = "mg" or r = "pg") [ -1 ] [ 1 ]
-end
-
-;; decalage [dx dy] (en patches) de l'epaule / hanche par rapport au CG.
-;; Valeurs lues sur le dessin du shape \"torse\" (boite 300 x 300, centre = CG) :
-;;   epaules a +-62 en x et 56 au-dessus du centre, hanches a +-40 en x et 72 en dessous
-to-report decalage-attache [r]
-  let u taille-torse / 300
-  let cote cote-membre r
-  report ifelse-value (pied? r)
-    [ (list (cote * 40 * u) (-72 * u)) ]
-    [ (list (cote * 62 * u) (56 * u)) ]
-end
-
-;; borne v entre lo et hi
-to-report borne [v lo hi]
-  report max (list lo (min (list v hi)))
-end
-
-;; place la tortue en (x, y) sans sortir du monde (setxy hors du monde = erreur)
-to placer-borne [x y]
-  setxy (borne x min-pxcor max-pxcor) (borne y min-pycor max-pycor)
-end
-
-;; ---------------------------------------------------------------
-;; Informations dans le Centre de commandes
-;; ---------------------------------------------------------------
-to afficher-diagnostic
-  print (word count prises " prises chargees")
-  print (word "voies lues : " remove-duplicates [voie] of prises)
-  print (word "couleurs lues : " remove-duplicates [couleur-nom] of prises)
-  print (word "types lus : " remove-duplicates [type-prise] of prises)
-  print (word "devers lus : " remove-duplicates [devers] of prises)
-end
-
-;; ---------------------------------------------------------------
-;; Utilitaires
-;; ---------------------------------------------------------------
-;; lit un champ de la table (accepte minuscules ou majuscules)
-to-report lire [f nom-min nom-maj]
-  ifelse member? nom-min noms-champs
-    [ report gis:property-value f nom-min ]
-    [ ifelse member? nom-maj noms-champs
-        [ report gis:property-value f nom-maj ]
-        [ report "" ] ]
-end
-
-;; texte en minuscules, sans espaces
+;; minuscules, sans espaces (les champs texte du .dbf sont completes par des espaces)
 to-report minuscules [s]
-  let haut "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-  let bas "abcdefghijklmnopqrstuvwxyz"
-  let res ""
+  report remove " " (convertir-casse s "ABCDEFGHIJKLMNOPQRSTUVWXYZ" "abcdefghijklmnopqrstuvwxyz")
+end
+
+to-report majuscules [s]
+  report convertir-casse s "abcdefghijklmnopqrstuvwxyz" "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+end
+
+to-report convertir-casse [s depuis vers]
+  let resultat ""
   foreach n-values length s [ i -> item i s ] [ c ->
-    let p position c haut
-    set res (word res (ifelse-value (p = false) [ c ] [ item p bas ]))
+    let i position c depuis
+    set resultat (word resultat (ifelse-value (i = false) [ c ] [ item i vers ]))
   ]
-  report remove " " res
+  report resultat
 end
-
-;; accepte jaune/Jaune/JAUNE, "rouge " etc. (on compare les 4 premieres lettres)
-to-report couleur-netlogo [nom]
-  let n minuscules (word nom)
-  let d substring n 0 (min (list 4 length n))
-  if d = "jaun" [ report yellow ]
-  if d = "oran" [ report orange ]
-  if d = "vert" [ report green ]
-  if d = "bleu" [ report blue ]
-  if d = "roug" [ report red ]
-  if d = "noir" [ report black ]
-  if d = "viol" [ report violet ]
-  if d = "blan" [ report white ]
-  if d = "rose" [ report pink ]
-  report brown                                ;; couleur inconnue
-end
-
-;; les petites prises sont dessinees plus petites, les grosses plus grandes
-to-report facteur-taille [forme]
-  if forme = "jug"    [ report 1.3 ]
-  if forme = "sloper" [ report 1.3 ]
-  if forme = "pinch"  [ report 1.0 ]
-  if forme = "crimp"  [ report 1.0 ]
-  if forme = "mono"   [ report 0.8 ]
-  if forme = "jib"    [ report 0.6 ]
-  report 1.0
-end]]></code>
+]]></code>
   <widgets>
     <view x="210" wrappingAllowedX="false" y="10" frameRate="30.0" minPycor="0" height="1616" showTickCounter="true" patchSize="2.0" fontSize="10" wrappingAllowedY="false" width="646" tickCounterLabel="ticks" maxPycor="802" updateMode="0" maxPxcor="317" minPxcor="0"></view>
-    <button x="10" y="10" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="setup" width="100" sizeVersion="0">setup</button>
-    <slider x="10" step="0.5" y="55" max="10" display="zoom" height="33" min="1" direction="Horizontal" default="1.0" variable="zoom" width="180" sizeVersion="0"></slider>
-    <button x="10" y="100" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="appliquer le zoom" width="180" sizeVersion="0">appliquer-zoom</button>
-    <chooser x="10" y="145" height="45" variable="voie-choisie" current="0" display="voie-choisie" width="180" sizeVersion="0">
-      <choice type="string" value="lmu_rose_4c"></choice>
-      <choice type="string" value="lmu_vert_5a"></choice>
-      <choice type="string" value="lmu_jaune_5b+"></choice>
-    </chooser>
-    <button x="10" y="200" height="33" disableUntilTicks="false" forever="true" kind="Observer" display="go" width="90" sizeVersion="0">go</button>
-    <button x="105" y="200" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="pas" width="85" sizeVersion="0">go</button>
+    <note x="10" y="10" backgroundDark="0" fontSize="12" width="190" markdown="false" height="20" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">Voie et simulation</note>
+    <chooser x="10" y="38" height="45" variable="voie-choisie" current="0" display="voie-choisie" width="190" sizeVersion="0"><choice type="string" value="lmu_rose_4c"></choice><choice type="string" value="lmu_vert_5a"></choice><choice type="string" value="lmu_jaune_5b+"></choice></chooser>
+    <button x="10" y="91" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="setup" width="90" sizeVersion="0">setup</button>
+    <button x="105" y="91" height="33" disableUntilTicks="false" forever="true" kind="Observer" display="go" width="95" sizeVersion="0">go</button>
+    <button x="10" y="132" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="un mouvement" width="190" sizeVersion="0">go</button>
+    <slider x="10" step="1" y="173" max="1000" width="190" display="graine" height="50" min="0" direction="Horizontal" default="0" variable="graine"></slider>
+    <note x="10" y="231" backgroundDark="0" fontSize="12" width="190" markdown="false" height="20" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">Affichage</note>
+    <slider x="10" step="0.25" y="259" max="5" width="190" display="zoom" height="50" min="0.25" direction="Horizontal" default="0.5" variable="zoom"></slider>
+    <button x="10" y="317" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="appliquer le zoom" width="190" sizeVersion="0">appliquer-zoom</button>
+    <note x="10" y="358" backgroundDark="0" fontSize="12" width="190" markdown="false" height="20" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">Physique (morphologie, force)</note>
+    <slider x="10" step="1" y="386" max="200" width="190" display="taille-cm" height="50" min="150" direction="Horizontal" default="170" variable="taille-cm" units="cm"></slider>
+    <slider x="10" step="0.01" y="444" max="1.1" width="190" display="ape-index" height="50" min="0.9" direction="Horizontal" default="1.0" variable="ape-index"></slider>
+    <slider x="10" step="1" y="502" max="100" width="190" display="poids-kg" height="50" min="40" direction="Horizontal" default="65" variable="poids-kg" units="kg"></slider>
+    <slider x="10" step="1" y="560" max="80" width="190" display="force-main-kg" height="50" min="15" direction="Horizontal" default="45" variable="force-main-kg" units="kg"></slider>
+    <slider x="10" step="1" y="618" max="5" width="190" display="endurance" height="50" min="1" direction="Horizontal" default="3" variable="endurance"></slider>
+    <note x="10" y="676" backgroundDark="0" fontSize="12" width="190" markdown="false" height="20" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">Technique</note>
+    <slider x="10" step="0.05" y="704" max="1" width="190" display="lecture-voie" height="50" min="0" direction="Horizontal" default="0.8" variable="lecture-voie"></slider>
+    <slider x="10" step="0.05" y="762" max="1" width="190" display="technique-pieds" height="50" min="0" direction="Horizontal" default="0.5" variable="technique-pieds"></slider>
+    <switch x="10" y="820" height="40" on="false" variable="pieds-libres?" width="190" display="pieds-libres?"></switch>
+    <note x="10" y="868" backgroundDark="0" fontSize="12" width="190" markdown="false" height="20" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">Indicateurs</note>
+    <monitor x="10" precision="0" y="896" height="60" fontSize="11" width="190" display="issue">issue</monitor>
+    <monitor x="10" precision="0" y="964" height="60" fontSize="11" width="190" display="hauteur max (cm)">hauteur-max-cm</monitor>
+    <monitor x="10" precision="0" y="1032" height="60" fontSize="11" width="190" display="graine utilisee">graine-utilisee</monitor>
+    <plot x="10" autoPlotX="true" yMax="100.0" autoPlotY="false" yAxis="energie" y="1100" xMin="0.0" height="180" legend="true" xMax="10.0" yMin="0.0" width="190" xAxis="mouvements" display="Energie des avant-bras"><setup></setup><update></update><pen interval="1.0" mode="0" display="main gauche" color="-11221820" legend="true"><setup></setup><update>plot energie-de "mg"</update></pen><pen interval="1.0" mode="0" display="main droite" color="-2674135" legend="true"><setup></setup><update>plot energie-de "md"</update></pen></plot>
+    <plot x="10" autoPlotX="true" yMax="1600.0" autoPlotY="true" yAxis="cm" y="1288" xMin="0.0" height="160" legend="false" xMax="10.0" yMin="0.0" width="190" xAxis="mouvements" display="Hauteur max atteinte"><setup></setup><update></update><pen interval="1.0" mode="0" display="hauteur" color="-16777216" legend="false"><setup></setup><update>plot hauteur-max-cm</update></pen></plot>
   </widgets>
-  <info><![CDATA[## EscalAgent — simulation d'un grimpeur sur le mur de l'Université du Mans
+  <info><![CDATA[## EscalAgent : un grimpeur sur le mur de l'Université du Mans
 
-Projet du module SMASE (M2 Informatique, parcours IA, Le Mans Université) — Mewen Puren et Maelig Pesantez.
+Projet du module SMASE (M2 Informatique, parcours IA, Le Mans Université), par Mewen Puren et Maelig Pesantez.
 
-> Cet onglet Info est le rapport du projet (CM3). Il décrit ici l'état actuel du modèle ; les sections expériences, calibration et validation seront complétées au fur et à mesure.
+> Cet onglet Info est le rapport du projet (CM3). Il décrit le modèle actuel. Les sections expériences, calibration et validation seront complétées au fur et à mesure.
 
 ## Question
 
-Quels paramètres influencent le plus la réussite d'un grimpeur : ses capacités physiques (« génétique ») ou sa manière de grimper (« technique ») ?
-Indicateurs envisagés : réussite (sommet atteint ou non), hauteur maximale atteinte, nombre de mouvements.
-*La question doit encore être rendue mesurable : voir `documentation/conception.md`.*
+Quels paramètres influencent le plus la réussite d'un grimpeur : ses capacités physiques (« génétique ») ou sa technique ?
+
+- **Physique** : taille, ape index (envergure / taille), poids, force des doigts, endurance des avant-bras.
+- **Technique** : lecture de voie (choisir le bon mouvement), technique de pieds (soulager les bras).
+- **Indicateurs** : issue (`sommet`, `chute`, `bloque`, `abandon`), hauteur maximale atteinte (cm), nombre de mouvements, énergie des avant-bras.
 
 ## Données
 
-- Mur de la salle d'escalade de l'Université du Mans, photographié puis numérisé à la main dans QGIS : 111 prises, 3 voies.
-- Données brutes : `data/raw/lmu/` (jamais modifiées). Données utilisées par le modèle : `data/processed/mur_lmu.shp`, produites par `analyse/01_preparation_donnees.py`.
-- Voies : `lmu_rose_4c` (61 prises), `lmu_vert_5a` (28), `lmu_jaune_5b+` (22). Cotation française : degré 3 à 9, lettre a / b / c, « + » optionnel.
-- Fiche descriptive : `data/FICHES_DESCRIPTIVES.md`.
+- Mur de la salle d'escalade de l'Université du Mans, photographié puis numérisé à la main dans QGIS : 111 prises sur 3 voies, `lmu_rose_4c`, `lmu_vert_5a` et `lmu_jaune_5b+`.
+- Fichier lu par le modèle : `data/processed/mur_lmu.shp`, produit par `analyse/01_preparation_donnees.py`. Fiche descriptive : `data/FICHES_DESCRIPTIVES.md`.
 
-## Modèle (état actuel)
+## Modèle
 
-**Entités**
+### Entités
 
-- *Prises* (une tortue par point du shapefile) : voie, couleur, cotation, type (jug, crimp, sloper, pinch, mono, jib), dévers en degrés (0 = vertical, > 0 = dévers, < 0 = dalle), panneau, adhérence (1 à 5).
-- *Grimpeur* : 5 agents « membres » — centre de gravité (CG), main gauche, main droite, pied gauche, pied droit.
-- *Corps* : articulations et liens épais dessinés autour des 5 agents. Purement visuel, sans effet sur les règles.
+- **Prises** (une tortue par point du shapefile) : voie, couleur, cotation, type (jug, crimp, sloper, pinch, mono, jib), dévers en degrés (0 = vertical, > 0 = dévers, < 0 = dalle).
+- **Grimpeur** :
+  - un **centre de gravité** (CG, point rose) ;
+  - **4 membres** (mains cyan, pieds magenta), chacun posé sur une prise, au sol (départ) ou « en adhérence » (pied sur le mur nu).
+  - Les épaules et les hanches sont fixées par rapport au CG.
+- **Corps dessiné** (torse, os, coudes, genoux) : il suit les agents mais ne change aucune règle.
 
-**Échelles** : 1 patch = 2 cm de mur ; 1 tick = 1 mouvement d'un membre. Le monde n'est pas torique (un mur n'a pas de bords qui se rejoignent).
+### Morphologie
 
-**Déroulement d'un tick**
+Les proportions viennent de tables anthropométriques (Drillis et Contini, 1966). Elles sont exprimées en fraction de la taille H.
 
-1. Les 4 membres sont examinés du plus bas au plus haut.
-2. Le premier membre qui peut monter se pose sur la prise libre, de la voie choisie, la plus haute parmi celles qui respectent les règles.
-3. Le CG est replacé à la moyenne des positions des 4 membres.
-4. La voie est réussie quand une main atteint la prise la plus haute de la voie. Si aucun membre ne peut monter, le grimpeur est bloqué et la simulation s'arrête.
+| Grandeur | Valeur | Pour H = 170 cm |
+|---|---|---|
+| bras (épaule → centre de la main, élévation de l'épaule comprise) | 0,42 H × ape index | 71 cm |
+| jambe (hanche → plante du pied) | 0,53 H | 90 cm |
+| épaules | 0,268 H au-dessus du CG, écartées de 0,259 H × ape index | 46 cm, 44 cm |
+| hanches | 0,02 H sous le CG, écartées de 0,19 H | 3 cm, 32 cm |
 
-**Règles d'un mouvement valide**
+### Positions possibles
 
-- chaque main reste à moins de `portee-bras-cm` (130 cm) du CG, chaque pied à moins de `portee-jambe-cm` (110 cm) ;
-- le CG reste au moins `hauteur-min-cg-cm` (20 cm) au-dessus de chaque pied ;
-- une prise ne peut être tenue que par un seul membre ; pas de descente.
+Une configuration (les 4 appuis) est possible s'il existe une position du CG qui respecte toutes les règles suivantes :
 
-**Initialisation** : le CG est placé 40 cm au-dessus de la prise la plus basse de la voie ; les pieds prennent les prises libres les plus proches sous le CG, les mains celles au-dessus.
+- chaque main est à moins d'une longueur de bras de son épaule, et chaque pied à moins d'une longueur de jambe de sa hanche ;
+- chaque pied est sous sa hanche, et au moins 40 cm sous elle s'il est en adhérence (une jambe trop pliée ne pousse pas sur le mur nu) ;
+- chaque main est au-dessus de sa hanche.
 
-**Limites connues de cette version** : le modèle est déterministe (pas d'aléatoire, donc pas de répétitions utiles) ; le type de prise, le dévers et l'adhérence sont chargés et affichés mais n'interviennent pas encore dans les règles ; il n'y a ni force, ni endurance, ni fatigue, ni chute. La fatigue et la chute existaient dans le prototype `archive/prototypes/v0_voie_aleatoire_fatigue.nlogo`.
+Le CG est cherché par **projections successives** : on le ramène tour à tour dans chaque contrainte. Comme toutes les contraintes sont convexes, la méthode trouve une position dès qu'il en existe une.
+
+### Déroulement d'un tick (1 tick = 1 mouvement d'un membre)
+
+1. **Choix du mouvement.** Le modèle liste tous les mouvements possibles :
+   - un membre vers une prise libre de la voie ;
+   - un pied en adhérence, 20, 40 ou 60 cm plus haut, hors zone de dévers.
+
+   Score = gain de hauteur (cm), + 20 × coefficient de la prise pour une main, − 15 pour une adhérence. Avec la probabilité `lecture-voie`, le grimpeur choisit le meilleur score ; sinon un mouvement possible au hasard. S'il n'y a aucun mouvement possible, le grimpeur est **bloqué**.
+2. **Effort.** Pendant le mouvement, les 3 autres membres portent le poids. La part portée par les mains vaut 20 % + 1 % par degré de dévers moyen − 10 % × `technique-pieds` + 15 % × (1 − `technique-pieds`) par pied en adhérence. Elle vaut 100 % sans pied en appui. Cette part est partagée entre les mains en appui.
+3. **Fatigue.** Chaque main compare sa charge à sa capacité = `force-main-kg` × coefficient de la prise (jug 1 ; pinch 0,75 ; crimp 0,7 ; sloper 0,65 ; jib 0,5 ; mono 0,4).
+   - En dessous de 30 % de sa capacité, la main récupère.
+   - Au-dessus, son énergie baisse, d'autant moins vite que l'`endurance` est élevée.
+   - Une main fatiguée ne garde que 30 à 100 % de sa capacité.
+4. **Chute.** Au-delà de 90 % de la capacité restante, la main peut lâcher (probabilité qui va de 0 à 1 entre 90 et 120 %). Une main qui lâche, c'est la **chute**.
+5. **Fin du mouvement.** Le membre se pose et le CG se replace. La voie est réussie (**sommet**) quand une main tient la prise la plus haute. Après 400 mouvements, le grimpeur **abandonne**.
+
+**Règles des prises** : une prise accepte au plus deux mains ou deux pieds (changement de main ou de pied), jamais une main et un pied ensemble. Un membre ne revient pas sur la prise qu'il vient de quitter.
+
+**Départ** : les pieds sont au sol sous la voie. Les mains prennent la paire de prises la plus haute atteignable depuis le sol. Si aucune paire n'est atteignable, l'issue est `depart impossible`.
+
+### Paramètres
+
+| Curseur | Rôle | Défaut |
+|---|---|---|
+| `taille-cm`, `ape-index` | morphologie (physique) | 170, 1,00 |
+| `poids-kg` | charge à porter (physique) | 65 |
+| `force-main-kg` | charge tenue d'une main sur un bac (physique) | 45 |
+| `endurance` | ralentit la fatigue, de 1 à 5 (physique) | 3 |
+| `lecture-voie` | probabilité de choisir le meilleur mouvement (technique) | 0,8 |
+| `technique-pieds` | décharge les bras, rend l'adhérence efficace (technique) | 0,5 |
+| `pieds-libres?` | règle de salle : les pieds peuvent utiliser toutes les prises du mur | off |
+| `graine` | 0 = tirée au hasard (affichée dans « graine utilisée ») | 0 |
+
+Les constantes du modèle (seuils de fatigue, part des mains, etc.) sont regroupées et commentées dans `definir-constantes`. Ce sont des hypothèses à calibrer.
+
+## Vérification
+
+Après chaque mouvement, `verifier-invariants` arrête la simulation avec un message d'erreur si l'un des points suivants est violé :
+
+- un membre est hors de portée, ou mal placé par rapport aux hanches ;
+- une prise porte plus de 2 membres, ou une main et un pied ensemble ;
+- une main n'est pas sur une prise ;
+- une énergie sort de l'intervalle [0, 100].
 
 ## Utilisation
 
-1. Générer les données si besoin : `python analyse/01_preparation_donnees.py` (depuis la racine du dépôt).
-2. Ouvrir `model/escalagent.nlogox` avec NetLogo 7.0.4 (le fichier doit rester dans `model/`, les chemins sont relatifs).
-3. Choisir la voie dans **voie-choisie**, puis **setup** (à refaire après chaque changement de voie).
-4. **go** : le grimpeur monte jusqu'au sommet ou jusqu'à être bloqué ; **pas** : un seul mouvement.
-5. **zoom** = pixels d'écran par cm de mur ; **appliquer le zoom** redimensionne sans recharger.
+1. Ouvrir ce fichier depuis le dossier `model/` du dépôt (les chemins sont relatifs).
+2. Choisir la voie et les paramètres, puis **setup**.
+3. **go** : le grimpeur monte jusqu'à la fin (sommet, chute, blocage ou abandon). **un mouvement** : un seul tick.
+4. **zoom** = pixels par cm de mur ; **appliquer le zoom** redimensionne la vue sans recharger.
 
-**Affichage** : forme de la prise = type ; couleur = couleur de la voie ; fond gris = mur vertical ; fond noir = prise en dévers, deux prises en dévers proches (moins de 120 cm, même panneau) étant reliées par une bande noire.
-Pour voir aussi les liens CG → membres (squelette de debug), passer `afficher-liens?` à `true` dans `calculer-apparence`.
+Affichage : forme de la prise = type, couleur = couleur de la voie. Fond gris = mur vertical (adhérence possible). Fond noir = zone en dévers.
+
+## Hypothèses et limites
+
+- Le grimpeur est un modèle **2D** : les prises sont des points, sans orientation ni taille.
+- Le **type** de prise résume sa qualité : une bonne réglette et une mauvaise ont le même coefficient. Le champ `adherence` (qualité de 1 à 5), prévu pour ça, n'est pas encore saisi.
+- La répartition du poids est une **règle empirique**, pas un calcul de statique.
+- Les pieds ne glissent pas et ne se fatiguent pas.
+- Il n'y a pas de repos volontaire : une main récupère seulement quand elle porte peu.
+- Le mouvement est instantané : 1 tick = 1 mouvement, sans durée physique.
+- Seules les prises des 3 voies relevées existent. Avec `pieds-libres?`, les pieds ne disposent donc que de ces 111 prises, alors que le mur réel en compte bien plus.
 
 ## Références
 
-- V. Renault, CM3 « Agents, Données et Évaluation », SMASE, Le Mans Université, 2026 (démarche et organisation du dépôt).
-- V. Grimm et al., « The ODD Protocol … Second Update », JASSS 23(2), 2020 (trame de description du modèle).
+- R. Drillis, R. Contini, *Body Segment Parameters*, rapport 1166-03, New York University, 1966 ; repris dans D. A. Winter, *Biomechanics and Motor Control of Human Movement*, Wiley (proportions du corps). La longueur de bras « élévation de l'épaule comprise » (0,42 H) et la position du CG (0,55 H) sont nos approximations.
+- V. Grimm et al., « The ODD Protocol… Second Update », *JASSS* 23(2), 2020 (description du modèle).
+- V. Renault, CM3 « Agents, Données et Évaluation », SMASE, Le Mans Université, 2026 (démarche).
 ]]></info>
   <turtleShapes>
     <shape name="default" rotatable="true" editableColorIndex="0">

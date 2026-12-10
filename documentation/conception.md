@@ -6,60 +6,43 @@ Ce document regroupe et corrige les anciens fichiers `init.txt`, `question.txt` 
 
 > Quels paramètres influencent le plus la réussite d'un grimpeur : ses capacités physiques (« génétique ») ou sa technique ?
 
-**À rendre mesurable.** Il faut fixer trois choses :
+| Camp | Paramètres du modèle |
+|---|---|
+| **Physique** | `taille-cm`, `ape-index`, `poids-kg`, `force-main-kg`, `endurance` |
+| **Technique** | `lecture-voie`, `technique-pieds` |
 
-- l'indicateur principal, par exemple le taux de réussite sur N répétitions, la hauteur maximale atteinte ou le nombre de mouvements jusqu'au sommet ;
-- l'échelle, c'est-à-dire une voie du mur LMU, du départ au sommet ;
-- les paramètres qui représentent chaque camp :
-  - **physique** : force, endurance, poids, envergure (portée des bras et des jambes) ;
-  - **technique** : stratégie de choix des prises, gestion de la fatigue (repos sur les bonnes prises), placement des pieds.
+- **Indicateur principal** : taux de réussite (issue `sommet`) sur 20 répétitions par configuration.
+- **Indicateurs secondaires** : hauteur maximale atteinte (cm), nombre de mouvements, cause de l'échec (`chute`, `bloque`, `abandon`).
+- **Échelle** : une voie du mur LMU, du sol au sommet.
 
 ## 2. Agents et environnement
 
-### Prises
+Les règles détaillées (formules et valeurs) sont dans l'onglet Info du modèle, qui fait office de rapport. Ce tableau résume l'état d'avancement.
 
 | Élément | Description | État |
 |---|---|---|
-| Une tortue par prise | lue depuis `data/processed/mur_lmu.shp` | implémenté |
-| `type-prise` | `jug`, `crimp`, `sloper`, `pinch`, `mono`, `jib` ; sert à l'affichage | implémenté (affichage seulement) |
-| `adherence` | qualité d'accroche de 1 (très lisse) à 5 (très rugueuse) | champ présent, **pas encore saisi** (vaut 1 partout) |
-| `devers` | angle du support en degrés (0 vertical, > 0 dévers, < 0 dalle) ; sert au fond noir | implémenté (affichage seulement) |
-| `voie`, `couleur`, `cotation` | voie à laquelle la prise appartient (voir conventions du README) | implémenté |
-| Sommet | prise la plus haute de la voie, calculée au `setup` (pas stockée dans les données) | implémenté |
-
-### Grimpeur
-
-| Élément | Description | État |
-|---|---|---|
-| 5 agents | centre de gravité (CG), main gauche, main droite, pied gauche, pied droit | implémenté |
-| Portée | chaque main reste à 130 cm max du CG, chaque pied à 110 cm max | implémenté |
-| CG au-dessus des pieds | le CG reste au moins 20 cm au-dessus de chaque pied | implémenté |
-| Position du CG | moyenne des positions des 4 membres | implémenté |
-| Une prise par membre | une prise tenue par un membre n'est pas disponible pour les autres | implémenté |
-| Corps dessiné | torse, articulations, bras et jambes ; purement visuel | implémenté |
-| Force, endurance | niveau de 1 à 5 | prévu |
-| Poids | réparti entre les membres en appui ; détermine l'effort sur chaque prise | prévu |
-| Tenir une prise | probabilité qui dépend de la prise (type, dévers, adhérence) et du grimpeur (force, fatigue) | prévu |
-| Fatigue et chute | l'endurance baisse à chaque mouvement, plus vite en dévers ; chute quand elle est épuisée | prévu (existait dans `archive/prototypes/v0_voie_aleatoire_fatigue.nlogo`) |
-| Signal de verrouillage | un membre posé sur une prise prévient les autres | prévu |
-| Gravité | le CG tire les membres vers lui et vers le bas | prévu |
-
-### Comportement actuel (un tick)
-
-Les membres sont examinés du plus bas au plus haut. Le premier qui peut monter se pose sur la prise libre la plus haute qui respecte les règles. Le CG est ensuite recalculé. La voie est réussie quand une main atteint le sommet. Si aucun membre ne peut monter, le grimpeur est bloqué. Ce comportement est **déterministe** : deux exécutions donnent exactement le même résultat.
+| Prises | une tortue par point de `data/processed/mur_lmu.shp` | implémenté |
+| Type de prise | coefficient de préhension (jug 1 … mono 0,4) qui fixe la capacité d'une main | implémenté |
+| Dévers | augmente la part du poids sur les mains ; interdit l'adhérence (fond noir) | implémenté |
+| Adhérence (qualité 1 à 5) | champ présent mais pas saisi (vaut 1 partout) | non utilisé |
+| Grimpeur | CG + 4 membres ; épaules et hanches fixées par rapport au CG | implémenté |
+| Morphologie réaliste | proportions anthropométriques (bras 0,42 H, jambe 0,53 H) au lieu de portées réglées à la main | implémenté |
+| Placement du CG | projections successives sur les contraintes de portée et de hauteur | implémenté |
+| Départ | pieds au sol, mains sur la paire de prises la plus haute atteignable | implémenté |
+| Pieds en adhérence | sur le mur nu, hors dévers, au moins 40 cm sous la hanche | implémenté |
+| Deux mains ou deux pieds sur une même prise | changement de main ou de pied | implémenté |
+| Répartition du poids | part des mains selon le dévers, la technique de pieds et les adhérences | implémenté |
+| Fatigue et récupération | énergie des avant-bras selon l'effort relatif et l'endurance | implémenté |
+| Chute | probabilité de lâcher au-delà de 90 % de la capacité restante | implémenté |
+| Choix des mouvements | meilleur score avec la probabilité `lecture-voie`, sinon au hasard | implémenté |
+| Invariants | vérifiés à chaque mouvement (`verifier-invariants`) | implémenté |
+| Repos volontaire, glissade des pieds, orientation des prises | — | non modélisé (voir limites) |
 
 ## 3. Paramètres
 
-| Paramètre | Valeur actuelle | Où | État |
-|---|---|---|---|
-| Voie | `lmu_rose_4c`, `lmu_vert_5a`, `lmu_jaune_5b+` | chooser `voie-choisie` | implémenté |
-| Portée bras / jambes | 130 / 110 cm | globales dans `setup` | implémenté, à passer en sliders |
-| Hauteur min. du CG au-dessus des pieds | 20 cm | globale dans `setup` | implémenté |
-| Poids, force, endurance | — | — | prévu |
-| Stratégie de choix des prises | « la plus haute » | `faire-un-mouvement` | une seule stratégie pour l'instant |
-| Graine aléatoire | — | — | prévu (dès que le modèle sera stochastique) |
+Les curseurs (valeurs par défaut) sont `taille-cm` 170, `ape-index` 1,00, `poids-kg` 65, `force-main-kg` 45, `endurance` 3, `lecture-voie` 0,8, `technique-pieds` 0,5, `pieds-libres?` off et `graine` 0 (= tirée au hasard).
 
-Voies générées aléatoirement (perspective) : le prototype `v0` sait générer une voie. Pour la réintroduire, il faudrait paramétrer la cotation (de `3a` à `9c` en cotation française), la hauteur et le type de structure (bloc, voie, falaise).
+Les constantes (seuils de fatigue, part des mains, etc.) sont regroupées dans `definir-constantes`. Ce sont des hypothèses à calibrer.
 
 ## 4. Données et rôle de chaque donnée
 
@@ -73,26 +56,33 @@ Pour qu'une calibration ait du sens, la même donnée ne doit pas servir à la f
 
 ## 5. Échelles
 
-- **Espace** : 1 patch = 2 cm de mur. Le monde est dimensionné automatiquement sur l'emprise des prises, avec une marge de 40 cm. Il n'est pas torique.
+- **Espace** : 1 patch = 2 cm de mur. Le monde est dimensionné automatiquement sur l'emprise des prises, avec une marge de 120 cm (le corps peut déborder des prises). Il n'est pas torique.
 - **Temps** : 1 tick = 1 mouvement d'un membre, sans durée physique associée pour l'instant.
 
-## 6. Indicateurs de sortie (à implémenter)
+## 6. Indicateurs de sortie
 
-- réussite de la voie (booléen) ;
-- hauteur maximale atteinte par une main (en cm) ;
-- nombre de mouvements ;
-- niveau de fatigue à la fin, quand la fatigue existera.
+- `issue` : `sommet`, `chute`, `bloque`, `abandon` ou `depart impossible` ; `reussite?` en booléen ;
+- `hauteur-max-cm` : plus haute prise tenue par une main, en cm au-dessus du sol ;
+- `ticks` : nombre de mouvements ;
+- `energie-min` : énergie minimale des avant-bras.
 
-Critère de réussite du modèle : à paramètres égaux, le taux de réussite doit diminuer quand la cotation augmente.
+Critère de crédibilité du modèle : à paramètres égaux, le taux de réussite doit diminuer quand la cotation augmente.
 
-## 7. Plan d'expériences (à définir)
+## 7. Plan d'expériences (à construire dans BehaviorSpace)
 
-L'idée est d'opposer paramètres physiques et paramètres techniques, dans un plan factoriel ou un LHS dans BehaviorSpace, sur les 3 voies, avec 20 répétitions par configuration.
+Un premier balayage (un paramètre à la fois, 20 répétitions, sur une réimplémentation Python des mêmes règles) donne les tendances suivantes :
 
-## 8. Hypothèses et limites prévues
+- la force, le poids et la technique de pieds ont un effet fort sur la voie rose (dévers, réglettes) ;
+- la taille décide seule de la voie jaune (grands écarts entre les prises) ;
+- avec les données actuelles, la verte (5a) est plus facile que la rose (4c), ce qui contredit le critère ci-dessus. C'est à discuter (qualité des prises non saisie, dévers du pilier) ou à calibrer.
 
-- L'orientation des prises n'est pas prise en compte : une prise est un point, pas une direction de tirage.
-- Le grimpeur est vu comme 5 éléments ponctuels ; il n'y a ni torse rigide ni inertie.
-- Le dévers est une valeur par prise, pas une géométrie 3D du mur.
-- Les positions des prises viennent d'une photo panoramique géoréférencée : les distances sont approximatives, de l'ordre de quelques centimètres (voir la fiche descriptive).
-- Un grimpeur réel peut utiliser certaines prises hors de sa voie pour les pieds, selon les règles de la salle ; le modèle n'utilise que les prises de la voie choisie.
+Ces tendances sont à confirmer dans NetLogo. La suite : un plan factoriel ou un LHS opposant les paramètres physiques et techniques, sur les 3 voies.
+
+## 8. Hypothèses et limites
+
+- Le grimpeur est en 2D : les prises sont des points, sans orientation ni taille.
+- Le type de prise résume sa qualité (une bonne et une mauvaise réglette ont le même coefficient).
+- La répartition du poids est une règle empirique, pas un calcul de statique.
+- Les pieds ne glissent pas et ne se fatiguent pas ; il n'y a pas de repos volontaire.
+- Les positions viennent d'une photo panoramique géoréférencée, donc sont approximatives (quelques centimètres).
+- Seules les prises des 3 voies relevées existent. Le mur réel en compte beaucoup d'autres, que les pieds pourraient utiliser selon les règles de la salle (`pieds-libres?`).
