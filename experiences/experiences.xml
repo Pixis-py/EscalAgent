@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE experiments SYSTEM "behaviorspace.dtd">
+<?xml version='1.0' encoding='utf-8'?>
 <!--
   EscalAgent - plans d'experiences BehaviorSpace.
   Toutes les experiences : mesures a la fin de chaque simulation, arret quand issue != "en cours",
@@ -10,718 +9,748 @@
 -->
 <experiments>
   <!-- Verification : chaque graine est jouee 2 fois, les deux resultats doivent etre identiques (20 simulations) -->
-  <experiment name="verification-graine" repetitions="2" runMetricsEveryStep="false">
+  <experiment name="verification-graine" repetitions="2" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="450">
     <setup>setup</setup>
     <go>go</go>
-    <timeLimit steps="450"/>
-    <exitCondition>issue != &quot;en cours&quot;</exitCondition>
-    <metric>issue</metric>
-    <metric>reussite?</metric>
-    <metric>hauteur-max-cm</metric>
-    <metric>ticks</metric>
-    <metric>energie-min</metric>
-    <metric>graine-utilisee</metric>
-    <enumeratedValueSet variable="salle">
-      <value value="&quot;lmu&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="voie-lmu">
-      <value value="&quot;lmu_rose_4c&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="cotation-generee">
-      <value value="&quot;5a&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="hauteur-voie-m">
-      <value value="10"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="profil-mur">
-      <value value="&quot;vertical&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="devers-max">
-      <value value="20"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="taille-cm">
-      <value value="170"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="ape-index">
-      <value value="1.0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="poids-kg">
-      <value value="65"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="force-main-kg">
-      <value value="45"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="endurance">
-      <value value="3"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="lecture-voie">
-      <value value="0.8"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="technique-pieds">
-      <value value="0.5"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="graine">
-      <value value="1"/>
-      <value value="2"/>
-      <value value="3"/>
-      <value value="4"/>
-      <value value="5"/>
-      <value value="6"/>
-      <value value="7"/>
-      <value value="8"/>
-      <value value="9"/>
-      <value value="10"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="pieds-libres?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="montrer-cg?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="animer-chute?">
-      <value value="false"/>
-    </enumeratedValueSet>
+    <exitCondition>issue != "en cours"</exitCondition>
+    <metrics>
+      <metric>issue</metric>
+      <metric>reussite?</metric>
+      <metric>hauteur-max-cm</metric>
+      <metric>ticks</metric>
+      <metric>energie-min</metric>
+      <metric>graine-utilisee</metric>
+    </metrics>
+    <constants>
+      <enumeratedValueSet variable="salle">
+        <value value="&quot;lmu&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="voie-lmu">
+        <value value="&quot;lmu_rose_4c&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="cotation-generee">
+        <value value="&quot;5a&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="hauteur-voie-m">
+        <value value="10"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="profil-mur">
+        <value value="&quot;vertical&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="devers-max">
+        <value value="20"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="taille-cm">
+        <value value="170"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="ape-index">
+        <value value="1.0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="poids-kg">
+        <value value="65"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="force-main-kg">
+        <value value="45"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="endurance">
+        <value value="3"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="lecture-voie">
+        <value value="0.8"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="technique-pieds">
+        <value value="0.5"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="graine">
+        <value value="1"></value>
+        <value value="2"></value>
+        <value value="3"></value>
+        <value value="4"></value>
+        <value value="5"></value>
+        <value value="6"></value>
+        <value value="7"></value>
+        <value value="8"></value>
+        <value value="9"></value>
+        <value value="10"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="pieds-libres?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="montrer-cg?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="animer-chute?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+    </constants>
   </experiment>
   <!-- Sensibilite un parametre a la fois : taille-cm varie, le reste aux valeurs par defaut (6 x 3 voies x 20 = 360 simulations) -->
-  <experiment name="oat-taille-cm" repetitions="20" runMetricsEveryStep="false">
+  <experiment name="oat-taille-cm" repetitions="20" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="450">
     <setup>setup</setup>
     <go>go</go>
-    <timeLimit steps="450"/>
-    <exitCondition>issue != &quot;en cours&quot;</exitCondition>
-    <metric>issue</metric>
-    <metric>reussite?</metric>
-    <metric>hauteur-max-cm</metric>
-    <metric>ticks</metric>
-    <metric>energie-min</metric>
-    <metric>graine-utilisee</metric>
-    <enumeratedValueSet variable="salle">
-      <value value="&quot;lmu&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="voie-lmu">
-      <value value="&quot;lmu_rose_4c&quot;"/>
-      <value value="&quot;lmu_vert_5a&quot;"/>
-      <value value="&quot;lmu_jaune_5b+&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="cotation-generee">
-      <value value="&quot;5a&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="hauteur-voie-m">
-      <value value="10"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="profil-mur">
-      <value value="&quot;vertical&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="devers-max">
-      <value value="20"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="taille-cm">
-      <value value="155"/>
-      <value value="165"/>
-      <value value="170"/>
-      <value value="175"/>
-      <value value="185"/>
-      <value value="195"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="ape-index">
-      <value value="1.0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="poids-kg">
-      <value value="65"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="force-main-kg">
-      <value value="45"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="endurance">
-      <value value="3"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="lecture-voie">
-      <value value="0.8"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="technique-pieds">
-      <value value="0.5"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="graine">
-      <value value="0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="pieds-libres?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="montrer-cg?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="animer-chute?">
-      <value value="false"/>
-    </enumeratedValueSet>
+    <exitCondition>issue != "en cours"</exitCondition>
+    <metrics>
+      <metric>issue</metric>
+      <metric>reussite?</metric>
+      <metric>hauteur-max-cm</metric>
+      <metric>ticks</metric>
+      <metric>energie-min</metric>
+      <metric>graine-utilisee</metric>
+    </metrics>
+    <constants>
+      <enumeratedValueSet variable="salle">
+        <value value="&quot;lmu&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="voie-lmu">
+        <value value="&quot;lmu_rose_4c&quot;"></value>
+        <value value="&quot;lmu_vert_5a&quot;"></value>
+        <value value="&quot;lmu_jaune_5b+&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="cotation-generee">
+        <value value="&quot;5a&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="hauteur-voie-m">
+        <value value="10"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="profil-mur">
+        <value value="&quot;vertical&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="devers-max">
+        <value value="20"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="taille-cm">
+        <value value="155"></value>
+        <value value="165"></value>
+        <value value="170"></value>
+        <value value="175"></value>
+        <value value="185"></value>
+        <value value="195"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="ape-index">
+        <value value="1.0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="poids-kg">
+        <value value="65"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="force-main-kg">
+        <value value="45"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="endurance">
+        <value value="3"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="lecture-voie">
+        <value value="0.8"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="technique-pieds">
+        <value value="0.5"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="graine">
+        <value value="0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="pieds-libres?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="montrer-cg?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="animer-chute?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+    </constants>
   </experiment>
   <!-- Sensibilite un parametre a la fois : ape-index varie, le reste aux valeurs par defaut (5 x 3 voies x 20 = 300 simulations) -->
-  <experiment name="oat-ape-index" repetitions="20" runMetricsEveryStep="false">
+  <experiment name="oat-ape-index" repetitions="20" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="450">
     <setup>setup</setup>
     <go>go</go>
-    <timeLimit steps="450"/>
-    <exitCondition>issue != &quot;en cours&quot;</exitCondition>
-    <metric>issue</metric>
-    <metric>reussite?</metric>
-    <metric>hauteur-max-cm</metric>
-    <metric>ticks</metric>
-    <metric>energie-min</metric>
-    <metric>graine-utilisee</metric>
-    <enumeratedValueSet variable="salle">
-      <value value="&quot;lmu&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="voie-lmu">
-      <value value="&quot;lmu_rose_4c&quot;"/>
-      <value value="&quot;lmu_vert_5a&quot;"/>
-      <value value="&quot;lmu_jaune_5b+&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="cotation-generee">
-      <value value="&quot;5a&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="hauteur-voie-m">
-      <value value="10"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="profil-mur">
-      <value value="&quot;vertical&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="devers-max">
-      <value value="20"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="taille-cm">
-      <value value="170"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="ape-index">
-      <value value="0.94"/>
-      <value value="0.97"/>
-      <value value="1.0"/>
-      <value value="1.03"/>
-      <value value="1.06"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="poids-kg">
-      <value value="65"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="force-main-kg">
-      <value value="45"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="endurance">
-      <value value="3"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="lecture-voie">
-      <value value="0.8"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="technique-pieds">
-      <value value="0.5"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="graine">
-      <value value="0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="pieds-libres?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="montrer-cg?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="animer-chute?">
-      <value value="false"/>
-    </enumeratedValueSet>
+    <exitCondition>issue != "en cours"</exitCondition>
+    <metrics>
+      <metric>issue</metric>
+      <metric>reussite?</metric>
+      <metric>hauteur-max-cm</metric>
+      <metric>ticks</metric>
+      <metric>energie-min</metric>
+      <metric>graine-utilisee</metric>
+    </metrics>
+    <constants>
+      <enumeratedValueSet variable="salle">
+        <value value="&quot;lmu&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="voie-lmu">
+        <value value="&quot;lmu_rose_4c&quot;"></value>
+        <value value="&quot;lmu_vert_5a&quot;"></value>
+        <value value="&quot;lmu_jaune_5b+&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="cotation-generee">
+        <value value="&quot;5a&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="hauteur-voie-m">
+        <value value="10"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="profil-mur">
+        <value value="&quot;vertical&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="devers-max">
+        <value value="20"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="taille-cm">
+        <value value="170"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="ape-index">
+        <value value="0.94"></value>
+        <value value="0.97"></value>
+        <value value="1.0"></value>
+        <value value="1.03"></value>
+        <value value="1.06"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="poids-kg">
+        <value value="65"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="force-main-kg">
+        <value value="45"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="endurance">
+        <value value="3"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="lecture-voie">
+        <value value="0.8"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="technique-pieds">
+        <value value="0.5"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="graine">
+        <value value="0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="pieds-libres?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="montrer-cg?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="animer-chute?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+    </constants>
   </experiment>
   <!-- Sensibilite un parametre a la fois : poids-kg varie, le reste aux valeurs par defaut (6 x 3 voies x 20 = 360 simulations) -->
-  <experiment name="oat-poids-kg" repetitions="20" runMetricsEveryStep="false">
+  <experiment name="oat-poids-kg" repetitions="20" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="450">
     <setup>setup</setup>
     <go>go</go>
-    <timeLimit steps="450"/>
-    <exitCondition>issue != &quot;en cours&quot;</exitCondition>
-    <metric>issue</metric>
-    <metric>reussite?</metric>
-    <metric>hauteur-max-cm</metric>
-    <metric>ticks</metric>
-    <metric>energie-min</metric>
-    <metric>graine-utilisee</metric>
-    <enumeratedValueSet variable="salle">
-      <value value="&quot;lmu&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="voie-lmu">
-      <value value="&quot;lmu_rose_4c&quot;"/>
-      <value value="&quot;lmu_vert_5a&quot;"/>
-      <value value="&quot;lmu_jaune_5b+&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="cotation-generee">
-      <value value="&quot;5a&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="hauteur-voie-m">
-      <value value="10"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="profil-mur">
-      <value value="&quot;vertical&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="devers-max">
-      <value value="20"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="taille-cm">
-      <value value="170"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="ape-index">
-      <value value="1.0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="poids-kg">
-      <value value="50"/>
-      <value value="60"/>
-      <value value="65"/>
-      <value value="70"/>
-      <value value="80"/>
-      <value value="90"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="force-main-kg">
-      <value value="45"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="endurance">
-      <value value="3"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="lecture-voie">
-      <value value="0.8"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="technique-pieds">
-      <value value="0.5"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="graine">
-      <value value="0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="pieds-libres?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="montrer-cg?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="animer-chute?">
-      <value value="false"/>
-    </enumeratedValueSet>
+    <exitCondition>issue != "en cours"</exitCondition>
+    <metrics>
+      <metric>issue</metric>
+      <metric>reussite?</metric>
+      <metric>hauteur-max-cm</metric>
+      <metric>ticks</metric>
+      <metric>energie-min</metric>
+      <metric>graine-utilisee</metric>
+    </metrics>
+    <constants>
+      <enumeratedValueSet variable="salle">
+        <value value="&quot;lmu&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="voie-lmu">
+        <value value="&quot;lmu_rose_4c&quot;"></value>
+        <value value="&quot;lmu_vert_5a&quot;"></value>
+        <value value="&quot;lmu_jaune_5b+&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="cotation-generee">
+        <value value="&quot;5a&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="hauteur-voie-m">
+        <value value="10"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="profil-mur">
+        <value value="&quot;vertical&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="devers-max">
+        <value value="20"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="taille-cm">
+        <value value="170"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="ape-index">
+        <value value="1.0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="poids-kg">
+        <value value="50"></value>
+        <value value="60"></value>
+        <value value="65"></value>
+        <value value="70"></value>
+        <value value="80"></value>
+        <value value="90"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="force-main-kg">
+        <value value="45"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="endurance">
+        <value value="3"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="lecture-voie">
+        <value value="0.8"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="technique-pieds">
+        <value value="0.5"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="graine">
+        <value value="0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="pieds-libres?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="montrer-cg?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="animer-chute?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+    </constants>
   </experiment>
   <!-- Sensibilite un parametre a la fois : force-main-kg varie, le reste aux valeurs par defaut (5 x 3 voies x 20 = 300 simulations) -->
-  <experiment name="oat-force-main-kg" repetitions="20" runMetricsEveryStep="false">
+  <experiment name="oat-force-main-kg" repetitions="20" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="450">
     <setup>setup</setup>
     <go>go</go>
-    <timeLimit steps="450"/>
-    <exitCondition>issue != &quot;en cours&quot;</exitCondition>
-    <metric>issue</metric>
-    <metric>reussite?</metric>
-    <metric>hauteur-max-cm</metric>
-    <metric>ticks</metric>
-    <metric>energie-min</metric>
-    <metric>graine-utilisee</metric>
-    <enumeratedValueSet variable="salle">
-      <value value="&quot;lmu&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="voie-lmu">
-      <value value="&quot;lmu_rose_4c&quot;"/>
-      <value value="&quot;lmu_vert_5a&quot;"/>
-      <value value="&quot;lmu_jaune_5b+&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="cotation-generee">
-      <value value="&quot;5a&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="hauteur-voie-m">
-      <value value="10"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="profil-mur">
-      <value value="&quot;vertical&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="devers-max">
-      <value value="20"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="taille-cm">
-      <value value="170"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="ape-index">
-      <value value="1.0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="poids-kg">
-      <value value="65"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="force-main-kg">
-      <value value="25"/>
-      <value value="35"/>
-      <value value="45"/>
-      <value value="55"/>
-      <value value="65"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="endurance">
-      <value value="3"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="lecture-voie">
-      <value value="0.8"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="technique-pieds">
-      <value value="0.5"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="graine">
-      <value value="0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="pieds-libres?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="montrer-cg?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="animer-chute?">
-      <value value="false"/>
-    </enumeratedValueSet>
+    <exitCondition>issue != "en cours"</exitCondition>
+    <metrics>
+      <metric>issue</metric>
+      <metric>reussite?</metric>
+      <metric>hauteur-max-cm</metric>
+      <metric>ticks</metric>
+      <metric>energie-min</metric>
+      <metric>graine-utilisee</metric>
+    </metrics>
+    <constants>
+      <enumeratedValueSet variable="salle">
+        <value value="&quot;lmu&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="voie-lmu">
+        <value value="&quot;lmu_rose_4c&quot;"></value>
+        <value value="&quot;lmu_vert_5a&quot;"></value>
+        <value value="&quot;lmu_jaune_5b+&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="cotation-generee">
+        <value value="&quot;5a&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="hauteur-voie-m">
+        <value value="10"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="profil-mur">
+        <value value="&quot;vertical&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="devers-max">
+        <value value="20"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="taille-cm">
+        <value value="170"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="ape-index">
+        <value value="1.0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="poids-kg">
+        <value value="65"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="force-main-kg">
+        <value value="25"></value>
+        <value value="35"></value>
+        <value value="45"></value>
+        <value value="55"></value>
+        <value value="65"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="endurance">
+        <value value="3"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="lecture-voie">
+        <value value="0.8"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="technique-pieds">
+        <value value="0.5"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="graine">
+        <value value="0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="pieds-libres?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="montrer-cg?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="animer-chute?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+    </constants>
   </experiment>
   <!-- Sensibilite un parametre a la fois : endurance varie, le reste aux valeurs par defaut (5 x 3 voies x 20 = 300 simulations) -->
-  <experiment name="oat-endurance" repetitions="20" runMetricsEveryStep="false">
+  <experiment name="oat-endurance" repetitions="20" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="450">
     <setup>setup</setup>
     <go>go</go>
-    <timeLimit steps="450"/>
-    <exitCondition>issue != &quot;en cours&quot;</exitCondition>
-    <metric>issue</metric>
-    <metric>reussite?</metric>
-    <metric>hauteur-max-cm</metric>
-    <metric>ticks</metric>
-    <metric>energie-min</metric>
-    <metric>graine-utilisee</metric>
-    <enumeratedValueSet variable="salle">
-      <value value="&quot;lmu&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="voie-lmu">
-      <value value="&quot;lmu_rose_4c&quot;"/>
-      <value value="&quot;lmu_vert_5a&quot;"/>
-      <value value="&quot;lmu_jaune_5b+&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="cotation-generee">
-      <value value="&quot;5a&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="hauteur-voie-m">
-      <value value="10"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="profil-mur">
-      <value value="&quot;vertical&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="devers-max">
-      <value value="20"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="taille-cm">
-      <value value="170"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="ape-index">
-      <value value="1.0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="poids-kg">
-      <value value="65"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="force-main-kg">
-      <value value="45"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="endurance">
-      <value value="1"/>
-      <value value="2"/>
-      <value value="3"/>
-      <value value="4"/>
-      <value value="5"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="lecture-voie">
-      <value value="0.8"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="technique-pieds">
-      <value value="0.5"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="graine">
-      <value value="0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="pieds-libres?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="montrer-cg?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="animer-chute?">
-      <value value="false"/>
-    </enumeratedValueSet>
+    <exitCondition>issue != "en cours"</exitCondition>
+    <metrics>
+      <metric>issue</metric>
+      <metric>reussite?</metric>
+      <metric>hauteur-max-cm</metric>
+      <metric>ticks</metric>
+      <metric>energie-min</metric>
+      <metric>graine-utilisee</metric>
+    </metrics>
+    <constants>
+      <enumeratedValueSet variable="salle">
+        <value value="&quot;lmu&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="voie-lmu">
+        <value value="&quot;lmu_rose_4c&quot;"></value>
+        <value value="&quot;lmu_vert_5a&quot;"></value>
+        <value value="&quot;lmu_jaune_5b+&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="cotation-generee">
+        <value value="&quot;5a&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="hauteur-voie-m">
+        <value value="10"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="profil-mur">
+        <value value="&quot;vertical&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="devers-max">
+        <value value="20"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="taille-cm">
+        <value value="170"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="ape-index">
+        <value value="1.0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="poids-kg">
+        <value value="65"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="force-main-kg">
+        <value value="45"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="endurance">
+        <value value="1"></value>
+        <value value="2"></value>
+        <value value="3"></value>
+        <value value="4"></value>
+        <value value="5"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="lecture-voie">
+        <value value="0.8"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="technique-pieds">
+        <value value="0.5"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="graine">
+        <value value="0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="pieds-libres?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="montrer-cg?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="animer-chute?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+    </constants>
   </experiment>
   <!-- Sensibilite un parametre a la fois : lecture-voie varie, le reste aux valeurs par defaut (5 x 3 voies x 20 = 300 simulations) -->
-  <experiment name="oat-lecture-voie" repetitions="20" runMetricsEveryStep="false">
+  <experiment name="oat-lecture-voie" repetitions="20" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="450">
     <setup>setup</setup>
     <go>go</go>
-    <timeLimit steps="450"/>
-    <exitCondition>issue != &quot;en cours&quot;</exitCondition>
-    <metric>issue</metric>
-    <metric>reussite?</metric>
-    <metric>hauteur-max-cm</metric>
-    <metric>ticks</metric>
-    <metric>energie-min</metric>
-    <metric>graine-utilisee</metric>
-    <enumeratedValueSet variable="salle">
-      <value value="&quot;lmu&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="voie-lmu">
-      <value value="&quot;lmu_rose_4c&quot;"/>
-      <value value="&quot;lmu_vert_5a&quot;"/>
-      <value value="&quot;lmu_jaune_5b+&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="cotation-generee">
-      <value value="&quot;5a&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="hauteur-voie-m">
-      <value value="10"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="profil-mur">
-      <value value="&quot;vertical&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="devers-max">
-      <value value="20"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="taille-cm">
-      <value value="170"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="ape-index">
-      <value value="1.0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="poids-kg">
-      <value value="65"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="force-main-kg">
-      <value value="45"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="endurance">
-      <value value="3"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="lecture-voie">
-      <value value="0"/>
-      <value value="0.25"/>
-      <value value="0.5"/>
-      <value value="0.8"/>
-      <value value="1"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="technique-pieds">
-      <value value="0.5"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="graine">
-      <value value="0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="pieds-libres?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="montrer-cg?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="animer-chute?">
-      <value value="false"/>
-    </enumeratedValueSet>
+    <exitCondition>issue != "en cours"</exitCondition>
+    <metrics>
+      <metric>issue</metric>
+      <metric>reussite?</metric>
+      <metric>hauteur-max-cm</metric>
+      <metric>ticks</metric>
+      <metric>energie-min</metric>
+      <metric>graine-utilisee</metric>
+    </metrics>
+    <constants>
+      <enumeratedValueSet variable="salle">
+        <value value="&quot;lmu&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="voie-lmu">
+        <value value="&quot;lmu_rose_4c&quot;"></value>
+        <value value="&quot;lmu_vert_5a&quot;"></value>
+        <value value="&quot;lmu_jaune_5b+&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="cotation-generee">
+        <value value="&quot;5a&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="hauteur-voie-m">
+        <value value="10"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="profil-mur">
+        <value value="&quot;vertical&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="devers-max">
+        <value value="20"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="taille-cm">
+        <value value="170"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="ape-index">
+        <value value="1.0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="poids-kg">
+        <value value="65"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="force-main-kg">
+        <value value="45"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="endurance">
+        <value value="3"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="lecture-voie">
+        <value value="0"></value>
+        <value value="0.25"></value>
+        <value value="0.5"></value>
+        <value value="0.8"></value>
+        <value value="1"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="technique-pieds">
+        <value value="0.5"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="graine">
+        <value value="0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="pieds-libres?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="montrer-cg?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="animer-chute?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+    </constants>
   </experiment>
   <!-- Sensibilite un parametre a la fois : technique-pieds varie, le reste aux valeurs par defaut (5 x 3 voies x 20 = 300 simulations) -->
-  <experiment name="oat-technique-pieds" repetitions="20" runMetricsEveryStep="false">
+  <experiment name="oat-technique-pieds" repetitions="20" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="450">
     <setup>setup</setup>
     <go>go</go>
-    <timeLimit steps="450"/>
-    <exitCondition>issue != &quot;en cours&quot;</exitCondition>
-    <metric>issue</metric>
-    <metric>reussite?</metric>
-    <metric>hauteur-max-cm</metric>
-    <metric>ticks</metric>
-    <metric>energie-min</metric>
-    <metric>graine-utilisee</metric>
-    <enumeratedValueSet variable="salle">
-      <value value="&quot;lmu&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="voie-lmu">
-      <value value="&quot;lmu_rose_4c&quot;"/>
-      <value value="&quot;lmu_vert_5a&quot;"/>
-      <value value="&quot;lmu_jaune_5b+&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="cotation-generee">
-      <value value="&quot;5a&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="hauteur-voie-m">
-      <value value="10"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="profil-mur">
-      <value value="&quot;vertical&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="devers-max">
-      <value value="20"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="taille-cm">
-      <value value="170"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="ape-index">
-      <value value="1.0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="poids-kg">
-      <value value="65"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="force-main-kg">
-      <value value="45"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="endurance">
-      <value value="3"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="lecture-voie">
-      <value value="0.8"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="technique-pieds">
-      <value value="0"/>
-      <value value="0.25"/>
-      <value value="0.5"/>
-      <value value="0.75"/>
-      <value value="1"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="graine">
-      <value value="0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="pieds-libres?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="montrer-cg?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="animer-chute?">
-      <value value="false"/>
-    </enumeratedValueSet>
+    <exitCondition>issue != "en cours"</exitCondition>
+    <metrics>
+      <metric>issue</metric>
+      <metric>reussite?</metric>
+      <metric>hauteur-max-cm</metric>
+      <metric>ticks</metric>
+      <metric>energie-min</metric>
+      <metric>graine-utilisee</metric>
+    </metrics>
+    <constants>
+      <enumeratedValueSet variable="salle">
+        <value value="&quot;lmu&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="voie-lmu">
+        <value value="&quot;lmu_rose_4c&quot;"></value>
+        <value value="&quot;lmu_vert_5a&quot;"></value>
+        <value value="&quot;lmu_jaune_5b+&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="cotation-generee">
+        <value value="&quot;5a&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="hauteur-voie-m">
+        <value value="10"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="profil-mur">
+        <value value="&quot;vertical&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="devers-max">
+        <value value="20"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="taille-cm">
+        <value value="170"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="ape-index">
+        <value value="1.0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="poids-kg">
+        <value value="65"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="force-main-kg">
+        <value value="45"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="endurance">
+        <value value="3"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="lecture-voie">
+        <value value="0.8"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="technique-pieds">
+        <value value="0"></value>
+        <value value="0.25"></value>
+        <value value="0.5"></value>
+        <value value="0.75"></value>
+        <value value="1"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="graine">
+        <value value="0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="pieds-libres?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="montrer-cg?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="animer-chute?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+    </constants>
   </experiment>
   <!-- Physique contre technique : plan factoriel 3 x 3 x 3 x 3 sur force, taille, lecture de voie et technique de pieds (81 x 3 voies x 10 = 2430 simulations) -->
-  <experiment name="plan-factoriel" repetitions="10" runMetricsEveryStep="false">
+  <experiment name="plan-factoriel" repetitions="10" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="450">
     <setup>setup</setup>
     <go>go</go>
-    <timeLimit steps="450"/>
-    <exitCondition>issue != &quot;en cours&quot;</exitCondition>
-    <metric>issue</metric>
-    <metric>reussite?</metric>
-    <metric>hauteur-max-cm</metric>
-    <metric>ticks</metric>
-    <metric>energie-min</metric>
-    <metric>graine-utilisee</metric>
-    <enumeratedValueSet variable="salle">
-      <value value="&quot;lmu&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="voie-lmu">
-      <value value="&quot;lmu_rose_4c&quot;"/>
-      <value value="&quot;lmu_vert_5a&quot;"/>
-      <value value="&quot;lmu_jaune_5b+&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="cotation-generee">
-      <value value="&quot;5a&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="hauteur-voie-m">
-      <value value="10"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="profil-mur">
-      <value value="&quot;vertical&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="devers-max">
-      <value value="20"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="taille-cm">
-      <value value="160"/>
-      <value value="170"/>
-      <value value="185"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="ape-index">
-      <value value="1.0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="poids-kg">
-      <value value="65"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="force-main-kg">
-      <value value="30"/>
-      <value value="45"/>
-      <value value="60"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="endurance">
-      <value value="3"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="lecture-voie">
-      <value value="0.3"/>
-      <value value="0.8"/>
-      <value value="1"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="technique-pieds">
-      <value value="0"/>
-      <value value="0.5"/>
-      <value value="1"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="graine">
-      <value value="0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="pieds-libres?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="montrer-cg?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="animer-chute?">
-      <value value="false"/>
-    </enumeratedValueSet>
+    <exitCondition>issue != "en cours"</exitCondition>
+    <metrics>
+      <metric>issue</metric>
+      <metric>reussite?</metric>
+      <metric>hauteur-max-cm</metric>
+      <metric>ticks</metric>
+      <metric>energie-min</metric>
+      <metric>graine-utilisee</metric>
+    </metrics>
+    <constants>
+      <enumeratedValueSet variable="salle">
+        <value value="&quot;lmu&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="voie-lmu">
+        <value value="&quot;lmu_rose_4c&quot;"></value>
+        <value value="&quot;lmu_vert_5a&quot;"></value>
+        <value value="&quot;lmu_jaune_5b+&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="cotation-generee">
+        <value value="&quot;5a&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="hauteur-voie-m">
+        <value value="10"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="profil-mur">
+        <value value="&quot;vertical&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="devers-max">
+        <value value="20"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="taille-cm">
+        <value value="160"></value>
+        <value value="170"></value>
+        <value value="185"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="ape-index">
+        <value value="1.0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="poids-kg">
+        <value value="65"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="force-main-kg">
+        <value value="30"></value>
+        <value value="45"></value>
+        <value value="60"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="endurance">
+        <value value="3"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="lecture-voie">
+        <value value="0.3"></value>
+        <value value="0.8"></value>
+        <value value="1"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="technique-pieds">
+        <value value="0"></value>
+        <value value="0.5"></value>
+        <value value="1"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="graine">
+        <value value="0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="pieds-libres?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="montrer-cg?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="animer-chute?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+    </constants>
   </experiment>
   <!-- Salle generee : une nouvelle voie de 10 m a chaque simulation, pour chaque cotation de 4a a 7c, mur vertical ou devers progressif jusqu a 20 degres (12 x 2 x 20 = 480 simulations) -->
-  <experiment name="generee-cotation" repetitions="20" runMetricsEveryStep="false">
+  <experiment name="generee-cotation" repetitions="20" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="450">
     <setup>setup</setup>
     <go>go</go>
-    <timeLimit steps="450"/>
-    <exitCondition>issue != &quot;en cours&quot;</exitCondition>
-    <metric>issue</metric>
-    <metric>reussite?</metric>
-    <metric>hauteur-max-cm</metric>
-    <metric>ticks</metric>
-    <metric>energie-min</metric>
-    <metric>graine-utilisee</metric>
-    <enumeratedValueSet variable="salle">
-      <value value="&quot;generee&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="voie-lmu">
-      <value value="&quot;lmu_rose_4c&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="cotation-generee">
-      <value value="&quot;4a&quot;"/>
-      <value value="&quot;4b&quot;"/>
-      <value value="&quot;4c&quot;"/>
-      <value value="&quot;5a&quot;"/>
-      <value value="&quot;5b&quot;"/>
-      <value value="&quot;5c&quot;"/>
-      <value value="&quot;6a&quot;"/>
-      <value value="&quot;6b&quot;"/>
-      <value value="&quot;6c&quot;"/>
-      <value value="&quot;7a&quot;"/>
-      <value value="&quot;7b&quot;"/>
-      <value value="&quot;7c&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="hauteur-voie-m">
-      <value value="10"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="profil-mur">
-      <value value="&quot;vertical&quot;"/>
-      <value value="&quot;devers-progressif&quot;"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="devers-max">
-      <value value="20"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="taille-cm">
-      <value value="170"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="ape-index">
-      <value value="1.0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="poids-kg">
-      <value value="65"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="force-main-kg">
-      <value value="45"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="endurance">
-      <value value="3"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="lecture-voie">
-      <value value="0.8"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="technique-pieds">
-      <value value="0.5"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="graine">
-      <value value="0"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="pieds-libres?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="montrer-cg?">
-      <value value="false"/>
-    </enumeratedValueSet>
-    <enumeratedValueSet variable="animer-chute?">
-      <value value="false"/>
-    </enumeratedValueSet>
+    <exitCondition>issue != "en cours"</exitCondition>
+    <metrics>
+      <metric>issue</metric>
+      <metric>reussite?</metric>
+      <metric>hauteur-max-cm</metric>
+      <metric>ticks</metric>
+      <metric>energie-min</metric>
+      <metric>graine-utilisee</metric>
+    </metrics>
+    <constants>
+      <enumeratedValueSet variable="salle">
+        <value value="&quot;generee&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="voie-lmu">
+        <value value="&quot;lmu_rose_4c&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="cotation-generee">
+        <value value="&quot;4a&quot;"></value>
+        <value value="&quot;4b&quot;"></value>
+        <value value="&quot;4c&quot;"></value>
+        <value value="&quot;5a&quot;"></value>
+        <value value="&quot;5b&quot;"></value>
+        <value value="&quot;5c&quot;"></value>
+        <value value="&quot;6a&quot;"></value>
+        <value value="&quot;6b&quot;"></value>
+        <value value="&quot;6c&quot;"></value>
+        <value value="&quot;7a&quot;"></value>
+        <value value="&quot;7b&quot;"></value>
+        <value value="&quot;7c&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="hauteur-voie-m">
+        <value value="10"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="profil-mur">
+        <value value="&quot;vertical&quot;"></value>
+        <value value="&quot;devers-progressif&quot;"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="devers-max">
+        <value value="20"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="taille-cm">
+        <value value="170"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="ape-index">
+        <value value="1.0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="poids-kg">
+        <value value="65"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="force-main-kg">
+        <value value="45"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="endurance">
+        <value value="3"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="lecture-voie">
+        <value value="0.8"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="technique-pieds">
+        <value value="0.5"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="graine">
+        <value value="0"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="pieds-libres?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="montrer-cg?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+      <enumeratedValueSet variable="animer-chute?">
+        <value value="false"></value>
+      </enumeratedValueSet>
+    </constants>
   </experiment>
 </experiments>
