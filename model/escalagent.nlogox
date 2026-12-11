@@ -140,6 +140,27 @@ to definir-constantes
   set cotations ["4a" "4b" "4c" "5a" "5b" "5c" "6a" "6b" "6c" "7a" "7b" "7c"]
 end
 
+;; Profils de grimpeur (boutons de l'interface) : reglent les curseurs des sections 2 et 3.
+;; Ordre des valeurs : taille-cm ape-index poids-kg force-main-kg endurance lecture-voie technique-pieds
+to appliquer-profil [nom]
+  let valeurs (ifelse-value
+    (nom = "reference") [ [170 1.00 65 45 3 0.80 0.50] ]  ;; valeurs par defaut des experiences
+    (nom = "debutant") [ [170 1.00 70 30 1 0.40 0.10] ]   ;; ni force ni technique
+    (nom = "genetique") [ [188 1.06 72 62 4 0.40 0.20] ]  ;; grand, fort, grande envergure, peu de technique
+    (nom = "technique") [ [168 1.00 62 40 3 1.00 1.00] ]  ;; physique moyen, technique excellente
+    (nom = "mixte") [ [176 1.03 66 52 4 0.80 0.70] ]      ;; bon partout, sans exces
+    (nom = "expert") [ [181 1.05 64 68 5 1.00 1.00] ]     ;; fort et technique
+    [ [] ])
+  if empty? valeurs [ error (word "Profil inconnu : " nom) ]
+  set taille-cm       item 0 valeurs
+  set ape-index       item 1 valeurs
+  set poids-kg        item 2 valeurs
+  set force-main-kg   item 3 valeurs
+  set endurance       item 4 valeurs
+  set lecture-voie    item 5 valeurs
+  set technique-pieds item 6 valeurs
+end
+
 ;; Depart : pieds au sol sous la voie, mains sur la paire de prises la plus haute atteignable
 to creer-grimpeur
   let x-depart mean map [ p -> [xcor] of p ] sublist (sort-on [ycor] prises-de-la-voie) 0 3
@@ -1011,7 +1032,7 @@ end
       <choice type="string" value="lmu"></choice>
       <choice type="string" value="generee"></choice>
     </chooser>
-    <chooser x="210" y="98" height="45" variable="voie-lmu" current="0" display="voie-lmu" width="190" sizeVersion="0">
+    <chooser x="210" y="98" height="45" variable="voie-lmu" current="2" display="voie-lmu" width="190" sizeVersion="0">
       <choice type="string" value="lmu_rose_4c"></choice>
       <choice type="string" value="lmu_vert_5a"></choice>
       <choice type="string" value="lmu_jaune_5b+"></choice>
@@ -1045,15 +1066,15 @@ end
     <button x="142" y="338" height="38" disableUntilTicks="false" forever="true" kind="Observer" display="go" width="125" sizeVersion="0">go</button>
     <button x="274" y="338" height="38" disableUntilTicks="false" forever="false" kind="Observer" display="un mouvement" width="126" sizeVersion="0">go</button>
     <note x="10" y="386" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">2. Physique (« génétique »)</note>
-    <slider x="10" step="1" y="414" max="200" width="190" display="taille-cm" height="50" min="150" direction="Horizontal" default="187.0" variable="taille-cm" units="cm"></slider>
-    <slider x="210" step="0.01" y="414" max="1.1" width="190" display="ape-index" height="50" min="0.9" direction="Horizontal" default="1.0" variable="ape-index"></slider>
-    <slider x="10" step="1" y="470" max="100" width="190" display="poids-kg" height="50" min="40" direction="Horizontal" default="80.0" variable="poids-kg" units="kg"></slider>
-    <slider x="210" step="1" y="470" max="80" width="190" display="force-main-kg" height="50" min="15" direction="Horizontal" default="47.0" variable="force-main-kg" units="kg"></slider>
-    <slider x="10" step="1" y="526" max="5" width="190" display="endurance" height="50" min="1" direction="Horizontal" default="2.0" variable="endurance"></slider>
+    <slider x="10" step="1" y="414" max="200" width="190" display="taille-cm" height="50" min="150" direction="Horizontal" default="181.0" variable="taille-cm" units="cm"></slider>
+    <slider x="210" step="0.01" y="414" max="1.1" width="190" display="ape-index" height="50" min="0.9" direction="Horizontal" default="1.05" variable="ape-index"></slider>
+    <slider x="10" step="1" y="470" max="100" width="190" display="poids-kg" height="50" min="40" direction="Horizontal" default="64.0" variable="poids-kg" units="kg"></slider>
+    <slider x="210" step="1" y="470" max="80" width="190" display="force-main-kg" height="50" min="15" direction="Horizontal" default="68.0" variable="force-main-kg" units="kg"></slider>
+    <slider x="10" step="1" y="526" max="5" width="190" display="endurance" height="50" min="1" direction="Horizontal" default="5.0" variable="endurance"></slider>
     <note x="210" y="528" backgroundDark="0" fontSize="10" width="190" markdown="false" height="46" textColorDark="-1" textColorLight="-12171706" backgroundLight="0">ape-index = envergure / taille ; force = charge tenue d'une main sur un bac</note>
     <note x="10" y="584" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">3. Technique</note>
-    <slider x="10" step="0.05" y="612" max="1" width="190" display="lecture-voie" height="50" min="0" direction="Horizontal" default="0.1" variable="lecture-voie"></slider>
-    <slider x="210" step="0.05" y="612" max="1" width="190" display="technique-pieds" height="50" min="0" direction="Horizontal" default="0.1" variable="technique-pieds"></slider>
+    <slider x="10" step="0.05" y="612" max="1" width="190" display="lecture-voie" height="50" min="0" direction="Horizontal" default="1.0" variable="lecture-voie"></slider>
+    <slider x="210" step="0.05" y="612" max="1" width="190" display="technique-pieds" height="50" min="0" direction="Horizontal" default="1.0" variable="technique-pieds"></slider>
     <switch x="10" y="668" height="40" on="false" variable="pieds-libres?" width="190" display="pieds-libres?"></switch>
     <note x="820" y="10" backgroundDark="-12681614" fontSize="12" width="330" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">4. Résultats</note>
     <monitor x="820" precision="0" y="38" height="60" fontSize="12" width="160" display="issue">issue</monitor>
@@ -1088,6 +1109,13 @@ end
 • bande foncée en bas : tapis ; gris autour : hors du mur
 • couleur des prises = voie ; forme = type (bac, réglette, plat, pince, micro, mono)
 • cible noire et blanche : centre de gravité</note>
+    <note x="10" y="714" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">Profils de grimpeur (règlent les sections 2 et 3, puis setup)</note>
+    <button x="10" y="742" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="référence" width="126" sizeVersion="0">appliquer-profil "reference" setup</button>
+    <button x="142" y="742" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="débutant" width="126" sizeVersion="0">appliquer-profil "debutant" setup</button>
+    <button x="274" y="742" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="génétique" width="126" sizeVersion="0">appliquer-profil "genetique" setup</button>
+    <button x="10" y="776" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="technique" width="126" sizeVersion="0">appliquer-profil "technique" setup</button>
+    <button x="142" y="776" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="mixte" width="126" sizeVersion="0">appliquer-profil "mixte" setup</button>
+    <button x="274" y="776" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="expert" width="126" sizeVersion="0">appliquer-profil "expert" setup</button>
   </widgets>
   <info><![CDATA[## EscalAgent : un grimpeur sur un mur d'escalade
 
@@ -1268,6 +1296,56 @@ L'interrupteur `animer-chute?` permet de supprimer l'attente entre les images, p
 
 Les constantes du modèle (seuils de fatigue, part des mains, etc.) sont regroupées et commentées dans `definir-constantes`. Ce sont des hypothèses à calibrer.
 
+### Profils de grimpeur
+
+Six boutons règlent d'un coup les curseurs des sections 2 et 3 (procédure `appliquer-profil`), puis relancent **setup**. Le bouton **référence** remet les valeurs par défaut des expériences.
+
+<table class="tableau-blanc" border="1" style="color: white;">
+    <tr>
+        <td>Profil</td>
+        <td>Idée</td>
+        <td>Physique : taille, ape index, poids, force, endurance</td>
+        <td>Technique : lecture de voie, pieds</td>
+    </tr>
+    <tr>
+        <td>référence</td>
+        <td>valeurs par defaut des experiences</td>
+        <td>170 cm, 1,00, 65 kg, 45 kg, 3</td>
+        <td>0,80, 0,50</td>
+    </tr>
+    <tr>
+        <td>débutant</td>
+        <td>ni force ni technique</td>
+        <td>170 cm, 1,00, 70 kg, 30 kg, 1</td>
+        <td>0,40, 0,10</td>
+    </tr>
+    <tr>
+        <td>génétique</td>
+        <td>grand, fort, grande envergure, peu de technique</td>
+        <td>188 cm, 1,06, 72 kg, 62 kg, 4</td>
+        <td>0,40, 0,20</td>
+    </tr>
+    <tr>
+        <td>technique</td>
+        <td>physique moyen, technique excellente</td>
+        <td>168 cm, 1,00, 62 kg, 40 kg, 3</td>
+        <td>1,00, 1,00</td>
+    </tr>
+    <tr>
+        <td>mixte</td>
+        <td>bon partout, sans excès</td>
+        <td>176 cm, 1,03, 66 kg, 52 kg, 4</td>
+        <td>0,80, 0,70</td>
+    </tr>
+    <tr>
+        <td>expert</td>
+        <td>fort et technique</td>
+        <td>178 cm, 1,05, 64 kg, 68 kg, 5</td>
+        <td>1,00, 0,95</td>
+    </tr>
+</table>
+
+
 ## Expériences (BehaviorSpace)
 
 Les plans sont dans `experiences/experiences.xml`. Pour les charger dans ce modèle : Tools > BehaviorSpace > **Import**. Pour les lancer sans interface : `analyse/02_lancer_experiences.sh`. L'analyse se fait avec `python analyse/03_analyse_resultats.py`, qui produit les figures dans `figures/`.
@@ -1275,6 +1353,7 @@ Les plans sont dans `experiences/experiences.xml`. Pour les charger dans ce mod�
 - `verification-graine` : une même graine, rejouée deux fois, doit donner le même résultat.
 - `oat-<paramètre>` : chaque paramètre varie seul, les autres restent aux valeurs par défaut (3 voies, 20 répétitions).
 - `plan-factoriel` : force × taille × lecture de voie × technique de pieds, 3 niveaux chacun (3 voies, 10 répétitions).
+- `profil-<nom>` : chacun des 6 profils de grimpeur sur les 3 voies (20 répétitions).
 - `generee-cotation` : une voie générée de 10 m par simulation, de 4a à 7c, sur un mur vertical ou en dévers progressif (20 répétitions). Le taux de réussite doit baisser quand la cotation monte : c'est un test de crédibilité du modèle.
 
 Les mesures sont relevées à la fin de chaque simulation : issue, réussite, hauteur maximale, nombre de mouvements, énergie minimale, graine. Le détail du plan est dans `documentation/conception.md`.
