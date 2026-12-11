@@ -38,21 +38,94 @@ METRIQUES = ["issue", "reussite?", "hauteur-max-cm", "ticks", "energie-min", "gr
 
 # --- lecture des tables BehaviorSpace ------------------------------------------------
 
+def _lire_spreadsheet(lignes, debut):
+    """Extrait une ligne par simulation depuis un export BehaviorSpace « spreadsheet »."""
+    marqueurs = ("[final value]", "[initial & final values]", "[all run data]")
+    idx_mesures = next(
+        (i for m in marqueurs for i in range(debut + 1, len(lignes)) if lignes[i] and lignes[i][0] == m),
+        None,
+    )
+    if idx_mesures is None or idx_mesures + 1 >= len(lignes):
+        return None
+    fin_bloc = next(
+        (
+            i for i in range(idx_mesures + 1, len(lignes))
+            if not lignes[i] or all(c == "" for c in lignes[i]) or lignes[i][0].startswith("[")
+        ),
+        len(lignes),
+    )
+    donnees = [l for l in lignes[idx_mesures + 1:fin_bloc] if any(c != "" for c in l)]
+    if not donnees:
+        return None
+
+    runs_row = lignes[debut]
+    hdr_row = lignes[idx_mesures]
+    param_rows = [
+        l for l in lignes[debut + 1:idx_mesures]
+        if l and l[0] and not l[0].startswith("[")
+    ]
+
+    enregistrements = []
+    col = 1
+    while col < len(runs_row):
+        run_id = runs_row[col]
+        fin = col
+        while fin < len(runs_row) and runs_row[fin] == run_id:
+            fin += 1
+        if run_id:
+            val_row = next(
+                (l for l in reversed(donnees) if any(k < len(l) and l[k] != "" for k in range(col, fin))),
+                None,
+            )
+            if val_row is not None:
+                rec = {"run": run_id}
+                for pr in param_rows:
+                    rec[pr[0]] = pr[col] if col < len(pr) else ""
+                for k in range(col, fin):
+                    nom = hdr_row[k] if k < len(hdr_row) else ""
+                    if nom == "[step]":
+                        nom = "step"
+                    if nom:
+                        rec[nom] = val_row[k] if k < len(val_row) else ""
+                enregistrements.append(rec)
+        col = fin
+    return pd.DataFrame(enregistrements) if enregistrements else None
+
+
 def charger(experience):
-    """Table BehaviorSpace -> DataFrame (une ligne par simulation), ou None si absente."""
+    """Table ou spreadsheet BehaviorSpace -> DataFrame (une ligne par simulation), ou None si absente."""
     chemin = RESULTATS / f"{experience}.csv"
     if not chemin.exists():
         return None
     with open(chemin, newline="", encoding="utf-8") as f:
         lignes = list(csv.reader(f))
     debut = next((i for i, l in enumerate(lignes) if l and l[0] == "[run number]"), None)   # après l'en-tête
-    if debut is None or debut == len(lignes) - 1:
+    if debut is None:
         print(f"[ignoré] {chemin.name} : aucune simulation (expérience interrompue ?)")
         return None
-    df = pd.DataFrame(lignes[debut + 1:], columns=lignes[debut])
-    df = df.rename(columns={"[run number]": "run", "[step]": "step"})
+
+    est_spreadsheet = (
+        (len(lignes[0]) > 1 and "spreadsheet" in lignes[0][1].lower())
+        or any(
+            l and l[0] in ("[final value]", "[initial & final values]", "[all run data]")
+            for l in lignes[debut + 1:]
+        )
+    )
+    if est_spreadsheet:
+        df = _lire_spreadsheet(lignes, debut)
+    else:
+        if debut == len(lignes) - 1:
+            df = None
+        else:
+            df = pd.DataFrame(lignes[debut + 1:], columns=lignes[debut])
+            df = df.rename(columns={"[run number]": "run", "[step]": "step"})
+
+    if df is None or df.empty:
+        print(f"[ignoré] {chemin.name} : aucune simulation (expérience interrompue ?)")
+        return None
+
     for col in df.columns:                     # les chaînes NetLogo arrivent entre guillemets
-        df[col] = df[col].str.strip('"')
+        df[col] = df[col].astype(str).str.strip('"')
         converti = pd.to_numeric(df[col], errors="coerce")
         if converti.notna().all():
             df[col] = converti
