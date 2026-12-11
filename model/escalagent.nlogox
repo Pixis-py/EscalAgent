@@ -7,13 +7,15 @@
 ;;
 ;;   1. Declarations
 ;;   2. Initialisation (setup)
-;;   3. Boucle principale (go)
-;;   4. Morphologie et geometrie du corps
-;;   5. Choix des mouvements
-;;   6. Efforts, fatigue et chute
-;;   7. Indicateurs et verifications
-;;   8. Affichage (mur et corps)
-;;   9. Lecture des donnees et utilitaires
+;;   3. Salles : mur reel lu dans un shapefile, ou voie generee
+;;   4. Boucle principale (go)
+;;   5. Morphologie et geometrie du corps
+;;   6. Choix des mouvements
+;;   7. Efforts, fatigue et chute
+;;   8. Indicateurs et verifications
+;;   9. Affichage (mur et corps)
+;;  10. Chute animee
+;;  11. Utilitaires
 ;;
 ;; Conventions : les turtles sont en coordonnees NetLogo (patches) ;
 ;; les parametres et les sorties sont en cm et en kg (en-patches / hauteur-cm).
@@ -36,10 +38,13 @@ breed [centres-gravite centre-gravite]       ;; le centre de gravite (CG)
 
 globals [
   ;; mur
-  mur                  ;; jeu de donnees GIS
+  mur                  ;; jeu de donnees GIS (salle lue dans un shapefile)
   cm-par-patch         ;; resolution : 1 patch = cm-par-patch cm de mur
-  sol-y                ;; ycor du sol (prise la plus basse du mur)
-  sommet-y             ;; ycor de la prise la plus haute de la voie choisie
+  voie-active          ;; identifiant de la voie grimpee (voie-lmu, ou la voie generee)
+  sol-y                ;; ycor du sol
+  sommet-y             ;; ycor de la prise la plus haute de la voie active
+  cotations            ;; cotations proposees pour les voies generees, de la plus facile a la plus dure
+  origine-x-cm origine-y-cm   ;; position en cm du coin inferieur gauche du monde
   ;; morphologie du grimpeur (en patches, calculee depuis les sliders)
   longueur-bras longueur-jambe   ;; epaule -> main, hanche -> pied
   epaule-dx epaule-dy            ;; position de l'epaule droite par rapport au CG
@@ -53,6 +58,7 @@ globals [
   issue                ;; "en cours", "sommet", "chute", "bloque", "abandon" ou "depart impossible"
   hauteur-max-cm       ;; plus haute prise atteinte par une main, en cm au-dessus du sol
   graine-utilisee      ;; graine aleatoire de cette simulation (pour la rejouer)
+  inclinaison          ;; inclinaison du corps dessine, en degres (0 en grimpant, le corps bascule en tombant)
 ]
 
 prises-own [
@@ -61,7 +67,7 @@ prises-own [
   type-prise           ;; jug, crimp, sloper, pinch, mono, jib
   devers               ;; degres : 0 vertical, > 0 devers, < 0 dalle
   panneau
-  adherence            ;; qualite d'accroche 1 a 5 (pas encore saisie, non utilisee)
+  adherence            ;; qualite de la prise, 1 (mauvaise) a 5 (excellente) ; 3 = moyenne
 ]
 
 membres-own [
@@ -75,12 +81,14 @@ membres-own [
 ]
 
 patches-own [
-  zone-devers?         ;; vrai autour des prises en devers : pas d'adherence possible
+  devers-mur           ;; devers du mur a cet endroit, en degres (> 0 : pas d'adherence possible)
+  sur-mur?             ;; faux autour du mur (salle generee) : ni prise ni adherence
 ]
 
 ;; Elements de l'interface :
-;;   voie-choisie (chooser), taille-cm, ape-index, poids-kg, force-main-kg, endurance,
-;;   lecture-voie, technique-pieds, graine (sliders), pieds-libres?, montrer-cg? (switches)
+;;   salle, voie-lmu, cotation-generee, profil-mur (choosers) ;
+;;   hauteur-voie-m, devers-max, taille-cm, ape-index, poids-kg, force-main-kg, endurance,
+;;   lecture-voie, technique-pieds, graine (sliders) ; pieds-libres?, montrer-cg?, animer-chute? (switches)
 
 
 ;; =====================================================================
@@ -92,15 +100,17 @@ to setup
   initialiser-graine
   definir-constantes
   set cm-par-patch 2
-  charger-mur
-  creer-prises
+  ifelse salle = "generee"
+    [ generer-salle ]
+    [ charger-salle "../data/processed/mur_lmu.shp" voie-lmu ]   ;; produit par analyse/01_preparation_donnees.py
+  set sommet-y max [ycor] of prises-de-la-voie
   dessiner-mur
   calculer-morphologie
   creer-grimpeur
   creer-corps
   dessiner-corps
-  print (word "Voie " voie-choisie " : " (count prises-de-la-voie) " prises, sommet a "
-              (round hauteur-cm sommet-y) " cm. Depart : " issue)
+  journal (word "Salle " salle ", voie " voie-active " : " (count prises-de-la-voie) " prises, sommet a "
+                (round hauteur-cm sommet-y) " cm. Depart : " issue)
   reset-ticks
 end
 
@@ -127,46 +137,7 @@ to definir-constantes
   set capacite-min-fatigue 0.30 ;; a energie nulle, il reste 30 % de la capacite
   set seuil-lacher 0.90        ;; la main peut lacher au-dela de 90 % de sa capacite effective
   set plage-lacher 0.30        ;; ... et lache a coup sur au-dela de 120 %
-end
-
-;; charge le shapefile et adapte le monde a la taille du mur
-to charger-mur
-  set mur gis:load-dataset "../data/processed/mur_lmu.shp"   ;; produit par analyse/01_preparation_donnees.py
-  ;; marges autour des prises, en cm : le corps deborde sur les cotes, la tete au-dessus, les pieds au sol
-  let marge-cotes 120
-  let marge-haut 50
-  let marge-bas 30
-  let env gis:envelope-of mur                  ;; [xmin xmax ymin ymax] en cm
-  let xmin (item 0 env) - marge-cotes
-  let ymin (item 2 env) - marge-bas
-  let nb-x ceiling (((item 1 env) + marge-cotes - xmin) / cm-par-patch)
-  let nb-y ceiling (((item 3 env) + marge-haut - ymin) / cm-par-patch)
-  resize-world 0 (nb-x - 1) 0 (nb-y - 1)
-  set-patch-size 780 / world-height             ;; le mur entier tient dans 780 pixels de haut
-  gis:set-world-envelope (list xmin (xmin + nb-x * cm-par-patch) ymin (ymin + nb-y * cm-par-patch))
-end
-
-;; une tortue par prise du shapefile
-to creer-prises
-  foreach gis:feature-list-of mur [ f ->
-    let loc gis:location-of (first (first gis:vertex-lists-of f))
-    create-prises 1 [
-      setxy (item 0 loc) (item 1 loc)
-      set voie        minuscules (word lire f "voie")
-      set couleur-nom minuscules (word lire f "couleur")
-      set cotation    lire f "cotation"
-      set type-prise  minuscules (word lire f "type")
-      set devers      nombre lire f "devers"
-      set panneau     lire f "panneau"
-      set adherence   nombre lire f "adherence"
-      set shape word "prise-" type-prise
-      set color couleur-netlogo couleur-nom
-      set size en-patches (taille-prise-cm type-prise / 0.85)   ;; le dessin occupe 85 % de sa boite
-      set heading (who * 47) mod 60 - 30                         ;; orientation variee mais reproductible
-    ]
-  ]
-  set sol-y min [ycor] of prises
-  set sommet-y max [ycor] of prises-de-la-voie
+  set cotations ["4a" "4b" "4c" "5a" "5b" "5c" "6a" "6b" "6c" "7a" "7b" "7c"]
 end
 
 ;; Depart : pieds au sol sous la voie, mains sur la paire de prises la plus haute atteignable
@@ -237,7 +208,187 @@ end
 
 
 ;; =====================================================================
-;; 3. BOUCLE PRINCIPALE : un mouvement de membre par tick
+;; 3. SALLES
+;; =====================================================================
+;; Une salle fournit le mur (devers-mur des patches, sol) et les prises.
+;;   - salle lue dans un shapefile (mur LMU, et plus tard le secteur des Narines) :
+;;     les prises sont des points releves dans QGIS ;
+;;   - salle generee : un mur de 4 m de large, un profil de devers, et une voie ouverte
+;;     au hasard (reproductible avec la graine), plus ou moins dure selon cotation-generee.
+;; Dans les deux cas, chaque prise est une tortue avec les memes variables (voie, type, devers...).
+
+;; --- Salle lue dans un shapefile ------------------------------------------------------
+
+to charger-salle [fichier voie-a-grimper]
+  set mur gis:load-dataset fichier
+  let env gis:envelope-of mur                   ;; [xmin xmax ymin ymax] en cm
+  dimensionner-monde (item 0 env) (item 1 env) (item 2 env) (item 3 env)
+  gis:set-world-envelope (list origine-x-cm (origine-x-cm + world-width * cm-par-patch)
+                               origine-y-cm (origine-y-cm + world-height * cm-par-patch))
+  foreach gis:feature-list-of mur [ f ->
+    let loc gis:location-of (first (first gis:vertex-lists-of f))
+    create-prises 1 [
+      setxy (item 0 loc) (item 1 loc)
+      set voie        minuscules (word lire f "voie")
+      set couleur-nom minuscules (word lire f "couleur")
+      set cotation    lire f "cotation"
+      set type-prise  minuscules (word lire f "type")
+      set devers      nombre lire f "devers"
+      set panneau     lire f "panneau"
+      set adherence   nombre lire f "adherence"
+      habiller-prise
+    ]
+  ]
+  set voie-active voie-a-grimper
+  set sol-y min [ycor] of prises                ;; le sol est au niveau de la prise la plus basse du mur
+  ask patches [ set sur-mur? true set devers-mur 0 ]
+  ;; le mur est en devers autour des prises en devers (rayon 40 cm)
+  ask prises with [ devers > 0 ] [
+    ask patches in-radius en-patches 40 [ set devers-mur max (list devers-mur [devers] of myself) ]
+  ]
+end
+
+;; --- Salle generee ---------------------------------------------------------------------
+
+to generer-salle
+  let largeur-mur-cm 400
+  let hauteur-mur-cm hauteur-voie-m * 100
+  dimensionner-monde 0 largeur-mur-cm 0 hauteur-mur-cm
+  set sol-y y-patch 0
+  ask patches [
+    let x-cm x-cm-de pxcor
+    set sur-mur? x-cm >= 0 and x-cm <= largeur-mur-cm and pycor >= sol-y
+    set devers-mur ifelse-value sur-mur? [ devers-du-profil ((pycor - sol-y) / en-patches hauteur-mur-cm) ] [ 0 ]
+  ]
+  if profil-mur = "volumes" [ poser-volumes largeur-mur-cm hauteur-mur-cm ]
+  set voie-active (word "gen_" cotation-generee)
+  ouvrir-voie largeur-mur-cm hauteur-mur-cm
+end
+
+;; devers du mur a la hauteur relative h (0 au sol, 1 en haut), selon le profil choisi
+to-report devers-du-profil [h]
+  if profil-mur = "devers-progressif" [ report devers-max * h ]
+  if profil-mur = "toit" [ report ifelse-value (h > 0.4 and h < 0.6) [ devers-max ] [ 0 ] ]
+  report 0                                      ;; "vertical", et fond des "volumes"
+end
+
+;; quelques volumes en devers (disques de 60 a 120 cm de rayon) poses au hasard sur un mur vertical
+to poser-volumes [largeur-mur-cm hauteur-mur-cm]
+  repeat round (hauteur-mur-cm / 250) [
+    let cx x-patch (random-float largeur-mur-cm)
+    let cy y-patch (random-float hauteur-mur-cm)
+    let rayon en-patches (60 + random-float 60)
+    let angle devers-max * (0.5 + random-float 0.5)
+    ask patches with [ sur-mur? and dist pxcor pycor cx cy <= rayon ] [ set devers-mur max (list devers-mur angle) ]
+  ]
+end
+
+;; Ouvre une voie de bas en haut : chaque prise est placee au hasard dans un cone vers le haut,
+;; a une distance de la precedente qui augmente avec la difficulte.
+;; Les types de prises et leur qualite suivent la difficulte (bacs excellents en 4a, reglettes et micro mediocres en 7c).
+to ouvrir-voie [largeur-mur-cm hauteur-mur-cm]
+  let difficulte (position cotation-generee cotations) / (length cotations - 1)   ;; 0 (4a) a 1 (7c)
+  let ecart-min 25 + 20 * difficulte            ;; cm entre deux prises consecutives
+  let ecart-max 45 + 45 * difficulte
+  let x 100 + random-float (largeur-mur-cm - 200)
+  let y 40                                      ;; premiere prise a 40 cm du sol
+  let continuer? true
+  while [ continuer? ] [
+    ouvrir-prise x y difficulte
+    let suivante position-suivante x y ecart-min ecart-max largeur-mur-cm hauteur-mur-cm
+    ifelse empty? suivante or y >= hauteur-mur-cm - 30
+      [ set continuer? false ]
+      [ set x item 0 suivante set y item 1 suivante ]
+  ]
+end
+
+;; [x y] (cm) de la prise suivante, a une distance entre ecart-min et ecart-max dans un cone de 70 degres
+;; vers le haut, sur le mur, a plus de 15 cm des autres prises ; [] apres 200 essais rates
+to-report position-suivante [x y ecart-min ecart-max largeur-mur-cm hauteur-mur-cm]
+  repeat 200 [
+    let d ecart-min + random-float (ecart-max - ecart-min)
+    let angle -35 + random-float 70
+    let nx x + d * sin angle
+    let ny min (list (y + d * cos angle) (hauteur-mur-cm - 10))
+    if nx > 20 and nx < largeur-mur-cm - 20 and not any? prises with [ dist xcor ycor (x-patch nx) (y-patch ny) < en-patches 15 ]
+      [ report (list nx ny) ]
+  ]
+  report []
+end
+
+to ouvrir-prise [x y difficulte]
+  create-prises 1 [
+    setxy (x-patch x) (y-patch y)
+    set voie voie-active
+    set cotation cotation-generee
+    set couleur-nom couleur-de-cotation cotation-generee
+    set type-prise tirer-type difficulte
+    set devers [devers-mur] of patch-here
+    set panneau "genere"
+    set adherence borne (round (5 - 4 * difficulte + random-float 2 - 1)) 1 5   ;; prises moins bonnes si la voie est dure
+    habiller-prise
+  ]
+end
+
+;; type de prise tire au hasard, avec des poids qui dependent de la difficulte (0 a 1)
+to-report tirer-type [difficulte]
+  let types ["jug" "pinch" "sloper" "crimp" "jib" "mono"]
+  let poids (list (3 * (1 - difficulte) + 0.2) 1 (0.5 + difficulte) (1 + 1.5 * difficulte)
+                  (0.3 + 1.2 * difficulte) (0.1 + 0.8 * difficulte))
+  let tirage random-float sum poids
+  let i 0
+  while [ tirage > item i poids ] [
+    set tirage tirage - item i poids
+    set i i + 1
+  ]
+  report item i types
+end
+
+;; une couleur par degre, comme dans beaucoup de salles
+to-report couleur-de-cotation [c]
+  report item (read-from-string first c - 4) ["jaune" "vert" "bleu" "rouge"]
+end
+
+;; --- Commun aux deux salles ------------------------------------------------------------
+
+;; adapte le monde a un mur (emprise en cm) : marges pour le corps, 1 patch = cm-par-patch cm,
+;; et une taille d'affichage qui fait tenir le mur dans 390 x 780 pixels
+to dimensionner-monde [xmin xmax ymin ymax]
+  let marge-cotes 120                           ;; le corps deborde sur les cotes
+  let marge-haut 50                             ;; la tete au-dessus de la derniere prise
+  let marge-bas 30                              ;; le tapis
+  set origine-x-cm xmin - marge-cotes
+  set origine-y-cm ymin - marge-bas
+  let nb-x ceiling ((xmax + marge-cotes - origine-x-cm) / cm-par-patch)
+  let nb-y ceiling ((ymax + marge-haut - origine-y-cm) / cm-par-patch)
+  resize-world 0 (nb-x - 1) 0 (nb-y - 1)
+  set-patch-size min (list (780 / world-height) (390 / world-width))
+end
+
+;; conversions cm <-> coordonnees NetLogo
+to-report x-patch [x-cm]
+  report (x-cm - origine-x-cm) / cm-par-patch
+end
+
+to-report y-patch [y-cm]
+  report (y-cm - origine-y-cm) / cm-par-patch
+end
+
+to-report x-cm-de [px]
+  report px * cm-par-patch + origine-x-cm
+end
+
+;; forme, couleur, taille et orientation d'une prise (identiques pour toutes les salles)
+to habiller-prise   ;; prise
+  set shape word "prise-" type-prise
+  set color couleur-netlogo couleur-nom
+  set size en-patches (taille-prise-cm type-prise / 0.85)   ;; le dessin occupe 85 % de sa boite
+  set heading (who * 47) mod 60 - 30                         ;; orientation variee mais reproductible
+end
+
+
+;; =====================================================================
+;; 4. BOUCLE PRINCIPALE : un mouvement de membre par tick
 ;; =====================================================================
 ;; Un tick :
 ;;   1. le grimpeur choisit un mouvement (un membre, une destination) ;
@@ -251,14 +402,14 @@ to go
   if empty? mouvement [ terminer "bloque" stop ]
   tick
   porter-le-poids (item 1 mouvement)
-  if une-main-lache? [ terminer "chute" stop ]
+  if une-main-lache? [ terminer "chute" tomber stop ]
   executer mouvement
   verifier-invariants
   if sommet-atteint? [ terminer "sommet" stop ]
   if ticks >= max-mouvements [ terminer "abandon" ]
 end
 
-;; mouvement = [score membre x y prise type-appui cg-x cg-y] (voir section 5)
+;; mouvement = [score membre x y prise type-appui cg-x cg-y] (voir section 6)
 to executer [mouvement]
   let m item 1 mouvement
   ask m [
@@ -274,12 +425,17 @@ end
 
 to terminer [raison]
   set issue raison
-  print (word "Fin (" raison ") apres " ticks " mouvements, hauteur max " precision hauteur-max-cm 0 " cm")
+  journal (word "Fin (" raison ") apres " ticks " mouvements, hauteur max " precision hauteur-max-cm 0 " cm")
+end
+
+;; message dans le Centre de commandes, sauf pendant BehaviorSpace (des milliers de simulations)
+to journal [texte]
+  if behaviorspace-run-number = 0 [ print texte ]
 end
 
 
 ;; =====================================================================
-;; 4. MORPHOLOGIE ET GEOMETRIE DU CORPS
+;; 5. MORPHOLOGIE ET GEOMETRIE DU CORPS
 ;; =====================================================================
 ;; Le grimpeur est un CG, 2 epaules et 2 hanches fixes par rapport au CG,
 ;; et 4 membres de longueur maximale fixe.
@@ -387,7 +543,7 @@ end
 
 
 ;; =====================================================================
-;; 5. CHOIX DES MOUVEMENTS
+;; 6. CHOIX DES MOUVEMENTS
 ;; =====================================================================
 ;; Un mouvement candidat = [score membre x y prise type-appui cg-x cg-y].
 ;; Score = gain de hauteur en cm, + 20 x coefficient de la prise pour une main,
@@ -459,15 +615,15 @@ to-report mouvements-en-adherence [m]
   report candidats
 end
 
-;; l'adherence est possible sur le mur vertical, pas dans une zone de devers
+;; l'adherence est possible sur le mur vertical (ou en dalle), pas en devers ni hors du mur
 to-report mur-lisse? [x y]
   let p patch x y
-  report p != nobody and not [zone-devers?] of p
+  report p != nobody and [sur-mur? and devers-mur <= 0] of p
 end
 
 
 ;; =====================================================================
-;; 6. EFFORTS, FATIGUE ET CHUTE
+;; 7. EFFORTS, FATIGUE ET CHUTE
 ;; =====================================================================
 ;; Pendant un mouvement, le poids est porte par les 3 autres membres.
 ;; Les mains en portent une part (part-mains), partagee entre les mains en appui.
@@ -502,9 +658,10 @@ to-report devers-sous-membre   ;; membre
   report ifelse-value (prise-tenue = nobody) [ 0 ] [ [devers] of prise-tenue ]
 end
 
-;; charge maximale (kg) que la main tient sur sa prise, sans fatigue
+;; charge maximale (kg) que la main tient sur sa prise, sans fatigue :
+;; force x coefficient du type x qualite de la prise (adherence 3 = 1, 1 = 0.33, 5 = 1.67)
 to-report capacite   ;; membre (main)
-  report force-main-kg * (coef-prise [type-prise] of prise-tenue)
+  report force-main-kg * (coef-prise [type-prise] of prise-tenue) * ([adherence] of prise-tenue / 3)
 end
 
 ;; l'avant-bras recupere sous 30 % de sa capacite, se fatigue au-dessus ;
@@ -540,7 +697,7 @@ end
 
 
 ;; =====================================================================
-;; 7. INDICATEURS ET VERIFICATIONS
+;; 8. INDICATEURS ET VERIFICATIONS
 ;; =====================================================================
 
 to-report sommet-atteint?
@@ -577,21 +734,19 @@ end
 
 
 ;; =====================================================================
-;; 8. AFFICHAGE
+;; 9. AFFICHAGE
 ;; =====================================================================
 ;; Les formes (prises, segments du corps) sont generees par outils/formes.py.
 ;; Le corps dessine suit les 5 agents mais ne change aucune regle.
 
-;; mur beige ; zone de devers un peu plus sombre ; tapis sous le sol
+;; mur beige, d'autant plus sombre que le devers est fort ; tapis sous le sol ; gris autour du mur
 to dessiner-mur
-  let rayon en-patches 40
-  ask patches [ set zone-devers? false ]
-  ask prises with [ devers > 0 ] [ ask patches in-radius rayon [ set zone-devers? true ] ]
   ask patches [
+    let ombre (borne devers-mur 0 45) / 45       ;; 0 (vertical) a 1 (45 degres)
     set pcolor (ifelse-value
-      (pycor < sol-y - en-patches 3) [ [64 74 86] ]     ;; tapis
-      zone-devers?                   [ [221 213 203] ]  ;; devers
-      [ [236 231 226] ])                                 ;; mur vertical
+      (pycor < sol-y - en-patches 3) [ [64 74 86] ]                                     ;; tapis
+      (not sur-mur?)                 [ [205 210 214] ]                                  ;; hors du mur
+      [ (list (236 - 40 * ombre) (231 - 42 * ombre) (226 - 44 * ombre)) ])               ;; mur
   ]
 end
 
@@ -657,15 +812,17 @@ to dessiner-corps
   ask cg [ set hidden? not montrer-cg? ]
   ;; le dessin du torse va des epaules (y = 40) aux hanches (y = 260) dans sa boite de 300
   let taille-torse (epaule-dy - hanche-dy) * 300 / 220
+  ask dessins-tronc [ set heading inclinaison ]
   ask dessins-tronc with [ shape = "grimpeur-torse" ] [
     set size taille-torse
-    placer-dans-le-monde cx (cy + epaule-dy - taille-torse * 110 / 300)
+    placer-pres-du-cg 0 (epaule-dy - taille-torse * 110 / 300)
   ]
-  ask dessins-tronc with [ shape = "grimpeur-tete" ] [ placer-dans-le-monde cx (cy + epaule-dy + en-patches (0.118 * taille-cm)) ]
+  ask dessins-tronc with [ shape = "grimpeur-tete" ] [ placer-pres-du-cg 0 (epaule-dy + en-patches (0.118 * taille-cm)) ]
   ask membres [
     let cote ifelse-value (role = "mg" or role = "pg") [ -1 ] [ 1 ]
-    let ax cx + attache-dx role
-    let ay cy + attache-dy role
+    let attache tourner (attache-dx role) (attache-dy role)
+    let ax cx + item 0 attache
+    let ay cy + item 1 attache
     let pli-vertical ifelse-value (main? role) [ -0.5 ] [ 0.3 ]   ;; coude vers le bas, genou vers le haut
     let pos-coude position-coude ax ay xcor ycor (longueur role) cote pli-vertical
     let kx item 0 pos-coude
@@ -678,6 +835,17 @@ to dessiner-corps
       if (dist kx ky xcor ycor) > 0.001 [ set heading atan (xcor - kx) (ycor - ky) ]
     ]
   ]
+end
+
+;; decalage (ex, ey) par rapport au CG, tourne de l'inclinaison du corps (sens horaire, comme heading)
+;; (dx et dy sont des primitives NetLogo, d'ou les noms ex / ey)
+to-report tourner [ex ey]
+  report (list (ex * cos inclinaison + ey * sin inclinaison) (ey * cos inclinaison - ex * sin inclinaison))
+end
+
+to placer-pres-du-cg [ex ey]   ;; tortue de dessin : se place au CG + decalage tourne
+  let d tourner ex ey
+  placer-dans-le-monde ([xcor] of cg + item 0 d) ([ycor] of cg + item 1 d)
 end
 
 ;; segment dessine de (x1, y1) a (x2, y2) : la forme a ses articulations en y = 45 et y = 255 (210 unites)
@@ -709,11 +877,78 @@ end
 
 
 ;; =====================================================================
-;; 9. LECTURE DES DONNEES ET UTILITAIRES
+;; 10. CHUTE ANIMEE (affichage seulement : la simulation est deja terminee)
+;; =====================================================================
+;; Quand une main lache, le grimpeur tombe jusqu'au tapis :
+;;   - le CG est en chute libre (g = 981 cm/s2), image par image (30 images par seconde) ;
+;;   - le corps bascule doucement d'un cote, les bras restent en l'air, les jambes pendent ;
+;;   - au contact du tapis, les jambes amortissent et le grimpeur finit accroupi.
+;; Avec animer-chute? = off (BehaviorSpace), le calcul est le meme mais sans attendre entre les images.
+
+to tomber
+  ask membres [ set prise-tenue nobody set type-appui "air" ]
+  let dt 1 / 30                              ;; duree d'une image (s)
+  let vitesse 0                              ;; vitesse de chute (cm/s)
+  let sens one-of [-1 1]                     ;; cote vers lequel le corps bascule
+  ;; 1. chute libre jusqu'a ce qu'un pied touche le tapis
+  while [ min [ycor] of membres with [ pied? role ] > sol-y ] [
+    set vitesse vitesse + 981 * dt
+    let deplacement en-patches (vitesse * dt)
+    ask cg [ set ycor max (list sol-y (ycor - deplacement)) ]
+    ask membres [ placer-dans-le-monde xcor (ycor - deplacement) ]      ;; les membres suivent le CG...
+    set inclinaison borne (inclinaison + sens * 1.5) -25 25
+    rapprocher-membres "chute" 0.15                                     ;; ... et prennent la pose de chute
+    afficher-image dt
+  ]
+  ;; 2. reception : le CG descend en position accroupie, les pieds restent sur le tapis
+  ask membres with [ pied? role ] [ set ycor sol-y ]
+  repeat 10 [
+    ask cg [ set ycor ycor + 0.3 * ((sol-y + en-patches (0.33 * taille-cm)) - ycor) ]
+    set inclinaison inclinaison * 0.6
+    rapprocher-membres "reception" 0.3
+    afficher-image dt
+  ]
+end
+
+;; rapproche chaque main (et chaque pied, sauf a la reception) de sa position dans la pose donnee,
+;; d'une fraction k du chemin restant
+to rapprocher-membres [pose k]
+  ask membres [
+    if pose = "chute" or main? role [
+      let cible tourner (cible-dx role pose) (cible-dy role pose)
+      let tx [xcor] of cg + item 0 cible
+      let ty [ycor] of cg + item 1 cible
+      placer-dans-le-monde (xcor + k * (tx - xcor)) (ycor + k * (ty - ycor))
+    ]
+  ]
+end
+
+;; position d'une main ou d'un pied par rapport au CG, dans une pose
+;; chute : bras leves au-dessus des epaules, jambes presque tendues sous les hanches
+;; reception : mains devant les genoux
+to-report cible-dx [r pose]
+  let cote ifelse-value (r = "mg" or r = "pg") [ -1 ] [ 1 ]
+  if pose = "reception" [ report cote * en-patches (0.22 * taille-cm) ]
+  report ifelse-value (main? r) [ cote * (epaule-dx + 0.25 * longueur-bras) ] [ cote * (hanche-dx + 0.15 * longueur-jambe) ]
+end
+
+to-report cible-dy [r pose]
+  if pose = "reception" [ report en-patches (-0.05 * taille-cm) ]
+  report ifelse-value (main? r) [ epaule-dy + 0.85 * longueur-bras ] [ hanche-dy - 0.9 * longueur-jambe ]
+end
+
+to afficher-image [dt]
+  dessiner-corps
+  if animer-chute? [ display wait dt ]
+end
+
+
+;; =====================================================================
+;; 11. UTILITAIRES
 ;; =====================================================================
 
 to-report prises-de-la-voie
-  report prises with [ voie = voie-choisie ]
+  report prises with [ voie = voie-active ]
 end
 
 to-report membre-de [r]
@@ -770,40 +1005,48 @@ end
   <widgets>
     <view x="415" wrappingAllowedX="false" y="10" frameRate="30.0" minPycor="0" height="780" showTickCounter="true" patchSize="0.971357" fontSize="10" wrappingAllowedY="false" width="387" tickCounterLabel="mouvements" maxPycor="802" updateMode="0" maxPxcor="397" minPxcor="0"></view>
     <note x="10" y="8" backgroundDark="0" fontSize="22" width="390" markdown="false" height="34" textColorDark="-13604770" textColorLight="-13604770" backgroundLight="0">EscalAgent</note>
-    <note x="10" y="42" backgroundDark="0" fontSize="11" width="390" markdown="false" height="20" textColorDark="-12171706" textColorLight="-12171706" backgroundLight="0">Un grimpeur (5 agents) sur le mur de l'Université du Mans</note>
-    <note x="10" y="70" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">1. Voie et simulation</note>
-    <chooser x="10" y="98" height="45" variable="voie-choisie" current="0" display="voie-choisie" width="190" sizeVersion="0"><choice type="string" value="lmu_rose_4c"></choice><choice type="string" value="lmu_vert_5a"></choice><choice type="string" value="lmu_jaune_5b+"></choice></chooser>
-    <slider x="210" step="1" y="96" max="1000" width="190" display="graine" height="50" min="0" direction="Horizontal" default="0" variable="graine"></slider>
-    <button x="10" y="152" height="38" disableUntilTicks="false" forever="false" kind="Observer" display="setup" width="125" sizeVersion="0">setup</button>
-    <button x="142" y="152" height="38" disableUntilTicks="false" forever="true" kind="Observer" display="go" width="125" sizeVersion="0">go</button>
-    <button x="274" y="152" height="38" disableUntilTicks="false" forever="false" kind="Observer" display="un mouvement" width="126" sizeVersion="0">go</button>
-    <note x="10" y="200" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">2. Physique (« génétique »)</note>
-    <slider x="10" step="1" y="228" max="200" width="190" display="taille-cm" height="50" min="150" direction="Horizontal" default="170" variable="taille-cm" units="cm"></slider>
-    <slider x="210" step="0.01" y="228" max="1.1" width="190" display="ape-index" height="50" min="0.9" direction="Horizontal" default="1.0" variable="ape-index"></slider>
-    <slider x="10" step="1" y="284" max="100" width="190" display="poids-kg" height="50" min="40" direction="Horizontal" default="65" variable="poids-kg" units="kg"></slider>
-    <slider x="210" step="1" y="284" max="80" width="190" display="force-main-kg" height="50" min="15" direction="Horizontal" default="45" variable="force-main-kg" units="kg"></slider>
-    <slider x="10" step="1" y="340" max="5" width="190" display="endurance" height="50" min="1" direction="Horizontal" default="3" variable="endurance"></slider>
-    <note x="210" y="342" backgroundDark="0" fontSize="10" width="190" markdown="false" height="46" textColorDark="-12171706" textColorLight="-12171706" backgroundLight="0">ape-index = envergure / taille ; force = charge tenue d'une main sur un bac</note>
-    <note x="10" y="398" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">3. Technique</note>
-    <slider x="10" step="0.05" y="426" max="1" width="190" display="lecture-voie" height="50" min="0" direction="Horizontal" default="0.8" variable="lecture-voie"></slider>
-    <slider x="210" step="0.05" y="426" max="1" width="190" display="technique-pieds" height="50" min="0" direction="Horizontal" default="0.5" variable="technique-pieds"></slider>
-    <switch x="10" y="482" height="40" on="false" variable="pieds-libres?" width="190" display="pieds-libres?"></switch>
-    <switch x="210" y="482" height="40" on="true" variable="montrer-cg?" width="190" display="montrer-cg?"></switch>
-    <note x="10" y="532" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">4. Résultats</note>
-    <monitor x="10" precision="0" y="560" height="60" fontSize="12" width="190" display="issue">issue</monitor>
-    <monitor x="210" precision="0" y="560" height="60" fontSize="12" width="190" display="hauteur max (cm)">hauteur-max-cm</monitor>
-    <monitor x="10" precision="0" y="626" height="60" fontSize="12" width="190" display="mouvements">ticks</monitor>
-    <monitor x="210" precision="0" y="626" height="60" fontSize="12" width="190" display="graine utilisée">graine-utilisee</monitor>
-    <plot x="817" autoPlotX="true" yMax="100" autoPlotY="false" yAxis="énergie" y="10" xMin="0.0" height="250" legend="true" xMax="10.0" yMin="0.0" width="330" xAxis="mouvements" display="Énergie des avant-bras"><setup></setup><update></update><pen interval="1.0" mode="0" display="main gauche" color="-12681614" legend="true"><setup></setup><update>plot energie-de "mg"</update></pen><pen interval="1.0" mode="0" display="main droite" color="-1342816" legend="true"><setup></setup><update>plot energie-de "md"</update></pen></plot>
-    <plot x="817" autoPlotX="true" yMax="1600" autoPlotY="true" yAxis="cm" y="270" xMin="0.0" height="230" legend="true" xMax="10.0" yMin="0.0" width="330" xAxis="mouvements" display="Hauteur atteinte"><setup></setup><update></update><pen interval="1.0" mode="0" display="hauteur max" color="-12171706" legend="true"><setup></setup><update>plot hauteur-max-cm</update></pen></plot>
-    <note x="817" y="512" backgroundDark="0" fontSize="11" width="330" markdown="false" height="150" textColorDark="-12171706" textColorLight="-12171706" backgroundLight="0">Lecture du mur
-• fond clair : mur vertical (adhérence possible)
-• fond plus sombre : zone en dévers
-• bande foncée en bas : tapis
+    <note x="10" y="42" backgroundDark="0" fontSize="11" width="390" markdown="false" height="20" textColorDark="-12171706" textColorLight="-12171706" backgroundLight="0">Un grimpeur (5 agents) sur un mur d'escalade</note>
+    <note x="10" y="70" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">1. Salle et voie</note>
+    <chooser x="10" y="98" height="45" variable="salle" current="0" display="salle" width="190" sizeVersion="0"><choice type="string" value="lmu"></choice><choice type="string" value="generee"></choice></chooser>
+    <chooser x="210" y="98" height="45" variable="voie-lmu" current="0" display="voie-lmu" width="190" sizeVersion="0"><choice type="string" value="lmu_rose_4c"></choice><choice type="string" value="lmu_vert_5a"></choice><choice type="string" value="lmu_jaune_5b+"></choice></chooser>
+    <note x="10" y="150" backgroundDark="0" fontSize="10" width="390" markdown="false" height="18" textColorDark="-12171706" textColorLight="-12171706" backgroundLight="0">Salle « generee » : une voie ouverte au hasard (reproductible avec la graine)</note>
+    <chooser x="10" y="172" height="45" variable="cotation-generee" current="3" display="cotation-generee" width="190" sizeVersion="0"><choice type="string" value="4a"></choice><choice type="string" value="4b"></choice><choice type="string" value="4c"></choice><choice type="string" value="5a"></choice><choice type="string" value="5b"></choice><choice type="string" value="5c"></choice><choice type="string" value="6a"></choice><choice type="string" value="6b"></choice><choice type="string" value="6c"></choice><choice type="string" value="7a"></choice><choice type="string" value="7b"></choice><choice type="string" value="7c"></choice></chooser>
+    <slider x="210" step="1" y="170" max="18" width="190" display="hauteur-voie-m" height="50" min="4" direction="Horizontal" default="10" variable="hauteur-voie-m" units="m"></slider>
+    <chooser x="10" y="226" height="45" variable="profil-mur" current="0" display="profil-mur" width="190" sizeVersion="0"><choice type="string" value="vertical"></choice><choice type="string" value="devers-progressif"></choice><choice type="string" value="toit"></choice><choice type="string" value="volumes"></choice></chooser>
+    <slider x="210" step="5" y="224" max="45" width="190" display="devers-max" height="50" min="0" direction="Horizontal" default="20" variable="devers-max" units="°"></slider>
+    <slider x="10" step="1" y="280" max="1000" width="190" display="graine" height="50" min="0" direction="Horizontal" default="0" variable="graine"></slider>
+    <note x="210" y="284" backgroundDark="0" fontSize="10" width="190" markdown="false" height="44" textColorDark="-12171706" textColorLight="-12171706" backgroundLight="0">graine = 0 : tirée au hasard, puis affichée dans « graine utilisée »</note>
+    <button x="10" y="338" height="38" disableUntilTicks="false" forever="false" kind="Observer" display="setup" width="125" sizeVersion="0">setup</button>
+    <button x="142" y="338" height="38" disableUntilTicks="false" forever="true" kind="Observer" display="go" width="125" sizeVersion="0">go</button>
+    <button x="274" y="338" height="38" disableUntilTicks="false" forever="false" kind="Observer" display="un mouvement" width="126" sizeVersion="0">go</button>
+    <note x="10" y="386" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">2. Physique (« génétique »)</note>
+    <slider x="10" step="1" y="414" max="200" width="190" display="taille-cm" height="50" min="150" direction="Horizontal" default="170" variable="taille-cm" units="cm"></slider>
+    <slider x="210" step="0.01" y="414" max="1.1" width="190" display="ape-index" height="50" min="0.9" direction="Horizontal" default="1.0" variable="ape-index"></slider>
+    <slider x="10" step="1" y="470" max="100" width="190" display="poids-kg" height="50" min="40" direction="Horizontal" default="65" variable="poids-kg" units="kg"></slider>
+    <slider x="210" step="1" y="470" max="80" width="190" display="force-main-kg" height="50" min="15" direction="Horizontal" default="45" variable="force-main-kg" units="kg"></slider>
+    <slider x="10" step="1" y="526" max="5" width="190" display="endurance" height="50" min="1" direction="Horizontal" default="3" variable="endurance"></slider>
+    <note x="210" y="528" backgroundDark="0" fontSize="10" width="190" markdown="false" height="46" textColorDark="-12171706" textColorLight="-12171706" backgroundLight="0">ape-index = envergure / taille ; force = charge tenue d'une main sur un bac</note>
+    <note x="10" y="584" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">3. Technique</note>
+    <slider x="10" step="0.05" y="612" max="1" width="190" display="lecture-voie" height="50" min="0" direction="Horizontal" default="0.8" variable="lecture-voie"></slider>
+    <slider x="210" step="0.05" y="612" max="1" width="190" display="technique-pieds" height="50" min="0" direction="Horizontal" default="0.5" variable="technique-pieds"></slider>
+    <switch x="10" y="668" height="40" on="false" variable="pieds-libres?" width="190" display="pieds-libres?"></switch>
+    <note x="820" y="10" backgroundDark="-12681614" fontSize="12" width="330" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">4. Résultats</note>
+    <monitor x="820" precision="0" y="38" height="60" fontSize="12" width="160" display="issue">issue</monitor>
+    <monitor x="990" precision="0" y="38" height="60" fontSize="12" width="160" display="hauteur max (cm)">hauteur-max-cm</monitor>
+    <monitor x="820" precision="0" y="104" height="60" fontSize="12" width="160" display="mouvements">ticks</monitor>
+    <monitor x="990" precision="0" y="104" height="60" fontSize="12" width="160" display="graine utilisée">graine-utilisee</monitor>
+    <plot x="820" autoPlotX="true" yMax="100" autoPlotY="false" yAxis="énergie" y="172" xMin="0.0" height="180" legend="true" xMax="10.0" yMin="0.0" width="330" xAxis="mouvements" display="Énergie des avant-bras"><setup></setup><update></update><pen interval="1.0" mode="0" display="main gauche" color="-12681614" legend="true"><setup></setup><update>plot energie-de "mg"</update></pen><pen interval="1.0" mode="0" display="main droite" color="-1342816" legend="true"><setup></setup><update>plot energie-de "md"</update></pen></plot>
+    <plot x="820" autoPlotX="true" yMax="1600" autoPlotY="true" yAxis="cm" y="360" xMin="0.0" height="160" legend="true" xMax="10.0" yMin="0.0" width="330" xAxis="mouvements" display="Hauteur atteinte"><setup></setup><update></update><pen interval="1.0" mode="0" display="hauteur max" color="-12171706" legend="true"><setup></setup><update>plot hauteur-max-cm</update></pen></plot>
+    <note x="820" y="530" backgroundDark="-12681614" fontSize="12" width="330" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">5. Affichage</note>
+    <switch x="820" y="558" height="40" on="true" variable="montrer-cg?" width="160" display="montrer-cg?"></switch>
+    <switch x="990" y="558" height="40" on="true" variable="animer-chute?" width="160" display="animer-chute?"></switch>
+    <note x="820" y="606" backgroundDark="0" fontSize="11" width="330" markdown="false" height="150" textColorDark="-12171706" textColorLight="-12171706" backgroundLight="0">Lecture du mur
+• plus le fond est sombre, plus le mur est en dévers (pas d'adhérence possible)
+• bande foncée en bas : tapis ; gris autour : hors du mur
 • couleur des prises = voie ; forme = type (bac, réglette, plat, pince, micro, mono)
 • cible noire et blanche : centre de gravité</note>
   </widgets>
-  <info><![CDATA[## EscalAgent : un grimpeur sur le mur de l'Université du Mans
+  <info><![CDATA[## EscalAgent : un grimpeur sur un mur d'escalade
 
 Projet du module SMASE (M2 Informatique, parcours IA, Le Mans Université), par Mewen Puren et Maelig Pesantez.
 
@@ -817,16 +1060,26 @@ Quels paramètres influencent le plus la réussite d'un grimpeur : ses capacité
 - **Technique** : lecture de voie (choisir le bon mouvement), technique de pieds (soulager les bras).
 - **Indicateurs** : issue (`sommet`, `chute`, `bloque`, `abandon`), hauteur maximale atteinte (cm), nombre de mouvements, énergie des avant-bras.
 
-## Données
+## Salles et données
 
-- Mur de la salle d'escalade de l'Université du Mans, photographié puis numérisé à la main dans QGIS : 111 prises sur 3 voies, `lmu_rose_4c`, `lmu_vert_5a` et `lmu_jaune_5b+`.
-- Fichier lu par le modèle : `data/processed/mur_lmu.shp`, produit par `analyse/01_preparation_donnees.py`. Fiche descriptive : `data/FICHES_DESCRIPTIVES.md`.
+Le chooser `salle` choisit le mur. Dans tous les cas, les prises sont des agents avec les mêmes variables.
+
+- **`lmu`** : le mur de la salle d'escalade de l'Université du Mans, photographié puis numérisé à la main dans QGIS. Il compte 111 prises sur 3 voies (`lmu_rose_4c`, `lmu_vert_5a`, `lmu_jaune_5b+`), choisies avec `voie-lmu`. Le fichier lu est `data/processed/mur_lmu.shp`, produit par `analyse/01_preparation_donnees.py`. Fiche descriptive : `data/FICHES_DESCRIPTIVES.md`.
+- **`generee`** : un mur de 4 m de large et de `hauteur-voie-m` de haut. Son dévers dépend de `profil-mur` (et de `devers-max`) :
+  - `vertical` ;
+  - `devers-progressif` (de 0 au sol à `devers-max` en haut) ;
+  - `toit` (dévers maximal entre 40 et 60 % de la hauteur) ;
+  - `volumes` (des disques en dévers posés au hasard).
+
+  La voie est ouverte au hasard, de bas en haut. Chaque prise est placée dans un cône de 70° vers le haut, à une distance de la précédente qui augmente avec `cotation-generee` (25 à 45 cm en 4a, 45 à 90 cm en 7c). Plus la voie est dure, plus il y a de réglettes et de micro-prises et plus leur qualité baisse. La même graine redonne la même voie.
+- **À venir** : le secteur des Narines (*Escalade en Haute-Bretagne*), une falaise naturelle relevée dans QGIS. Elle sera chargée comme le mur LMU.
 
 ## Modèle
 
 ### Entités
 
-- **Prises** (une tortue par point du shapefile) : voie, couleur, cotation, type (jug, crimp, sloper, pinch, mono, jib), dévers en degrés (0 = vertical, > 0 = dévers, < 0 = dalle).
+- **Prises** (une tortue par prise relevée ou générée) : voie, couleur, cotation, type (jug, crimp, sloper, pinch, mono, jib), dévers en degrés (0 = vertical, > 0 = dévers, < 0 = dalle), qualité `adherence` de 1 (mauvaise) à 5 (excellente), 3 étant la moyenne.
+- **Patches** : le dévers du mur à cet endroit (`devers-mur`), qui interdit l'adhérence s'il est positif.
 - **Grimpeur** :
   - un **centre de gravité** (CG, point rose) ;
   - **4 membres** (mains cyan, pieds magenta), chacun posé sur une prise, au sol (départ) ou « en adhérence » (pied sur le mur nu).
@@ -862,21 +1115,34 @@ Le CG est cherché par **projections successives** : on le ramène tour à tour 
 
    Score = gain de hauteur (cm), + 20 × coefficient de la prise pour une main, − 15 pour une adhérence. Avec la probabilité `lecture-voie`, le grimpeur choisit le meilleur score ; sinon un mouvement possible au hasard. S'il n'y a aucun mouvement possible, le grimpeur est **bloqué**.
 2. **Effort.** Pendant le mouvement, les 3 autres membres portent le poids. La part portée par les mains vaut 20 % + 1 % par degré de dévers moyen − 10 % × `technique-pieds` + 15 % × (1 − `technique-pieds`) par pied en adhérence. Elle vaut 100 % sans pied en appui. Cette part est partagée entre les mains en appui.
-3. **Fatigue.** Chaque main compare sa charge à sa capacité = `force-main-kg` × coefficient de la prise (jug 1 ; pinch 0,75 ; crimp 0,7 ; sloper 0,65 ; jib 0,5 ; mono 0,4).
+3. **Fatigue.** Chaque main compare sa charge à sa capacité = `force-main-kg` × coefficient du type de prise (jug 1 ; pinch 0,75 ; crimp 0,7 ; sloper 0,65 ; jib 0,5 ; mono 0,4) × qualité de la prise (`adherence` / 3).
    - En dessous de 30 % de sa capacité, la main récupère.
    - Au-dessus, son énergie baisse, d'autant moins vite que l'`endurance` est élevée.
    - Une main fatiguée ne garde que 30 à 100 % de sa capacité.
-4. **Chute.** Au-delà de 90 % de la capacité restante, la main peut lâcher (probabilité qui va de 0 à 1 entre 90 et 120 %). Une main qui lâche, c'est la **chute**.
+4. **Chute.** Au-delà de 90 % de la capacité restante, la main peut lâcher (probabilité qui va de 0 à 1 entre 90 et 120 %). Une main qui lâche, c'est la **chute**. Le grimpeur tombe alors jusqu'au tapis (voir « Chute animée »).
 5. **Fin du mouvement.** Le membre se pose et le CG se replace. La voie est réussie (**sommet**) quand une main tient la prise la plus haute. Après 400 mouvements, le grimpeur **abandonne**.
 
 **Règles des prises** : une prise accepte au plus deux mains ou deux pieds (changement de main ou de pied), jamais une main et un pied ensemble. Un membre ne revient pas sur la prise qu'il vient de quitter.
 
 **Départ** : les pieds sont au sol sous la voie. Les mains prennent la paire de prises la plus haute atteignable depuis le sol. Si aucune paire n'est atteignable, l'issue est `depart impossible`.
 
+### Chute animée
+
+La chute ne change aucun résultat : la simulation est déjà terminée. Elle se joue à 30 images par seconde :
+
+- le CG est en chute libre (g = 981 cm/s²) ;
+- le corps bascule de 1,5° par image, jusqu'à 25°, d'un côté tiré au hasard ;
+- les bras restent levés et les jambes pendent ;
+- au contact du tapis, le grimpeur amortit et finit accroupi.
+
+L'interrupteur `animer-chute?` permet de supprimer l'attente entre les images, par exemple dans BehaviorSpace.
+
 ### Paramètres
 
 | Curseur | Rôle | Défaut |
 |---|---|---|
+| `salle`, `voie-lmu` | mur et voie grimpée | lmu, lmu_rose_4c |
+| `cotation-generee`, `hauteur-voie-m`, `profil-mur`, `devers-max` | voie générée (salle `generee`) | 5a, 10 m, vertical, 20° |
 | `taille-cm`, `ape-index` | morphologie (physique) | 170, 1,00 |
 | `poids-kg` | charge à porter (physique) | 65 |
 | `force-main-kg` | charge tenue d'une main sur un bac (physique) | 45 |
@@ -884,9 +1150,23 @@ Le CG est cherché par **projections successives** : on le ramène tour à tour 
 | `lecture-voie` | probabilité de choisir le meilleur mouvement (technique) | 0,8 |
 | `technique-pieds` | décharge les bras, rend l'adhérence efficace (technique) | 0,5 |
 | `pieds-libres?` | règle de salle : les pieds peuvent utiliser toutes les prises du mur | off |
+| `montrer-cg?`, `animer-chute?` | affichage seulement : centre de gravité, chute en temps réel | on, on |
 | `graine` | 0 = tirée au hasard (affichée dans « graine utilisée ») | 0 |
 
 Les constantes du modèle (seuils de fatigue, part des mains, etc.) sont regroupées et commentées dans `definir-constantes`. Ce sont des hypothèses à calibrer.
+
+## Expériences (BehaviorSpace)
+
+Les plans sont dans `experiences/experiences.xml`. Pour les charger dans ce modèle : Tools > BehaviorSpace > **Import**. Pour les lancer sans interface : `analyse/02_lancer_experiences.sh`. L'analyse se fait avec `python analyse/03_analyse_resultats.py`, qui produit les figures dans `figures/`.
+
+- `verification-graine` : une même graine, rejouée deux fois, doit donner le même résultat.
+- `oat-<paramètre>` : chaque paramètre varie seul, les autres restent aux valeurs par défaut (3 voies, 20 répétitions).
+- `plan-factoriel` : force × taille × lecture de voie × technique de pieds, 3 niveaux chacun (3 voies, 10 répétitions).
+- `generee-cotation` : une voie générée de 10 m par simulation, de 4a à 7c, sur un mur vertical ou en dévers progressif (20 répétitions). Le taux de réussite doit baisser quand la cotation monte : c'est un test de crédibilité du modèle.
+
+Les mesures sont relevées à la fin de chaque simulation : issue, réussite, hauteur maximale, nombre de mouvements, énergie minimale, graine. Le détail du plan est dans `documentation/conception.md`.
+
+*Résultats : à compléter après les simulations.*
 
 ## Vérification
 
@@ -901,26 +1181,29 @@ Après chaque mouvement, `verifier-invariants` arrête la simulation avec un mes
 
 1. Ouvrir ce fichier depuis le dossier `model/` du dépôt (les chemins sont relatifs).
 2. Panneau de gauche, de haut en bas :
-   - **1. Voie et simulation** : choisir la voie et la graine, puis **setup** ;
+   - **1. Salle et voie** : choisir la salle (et la voie LMU, ou les réglages de la voie générée) et la graine, puis **setup** ;
    - **2. Physique** et **3. Technique** : régler le grimpeur avant **setup** ;
-   - **4. Résultats** : suivre l'issue, la hauteur, les mouvements et la graine utilisée.
-3. **go** : le grimpeur monte jusqu'à la fin (sommet, chute, blocage ou abandon). **un mouvement** : un seul tick.
-4. Les courbes de droite suivent l'énergie des avant-bras et la hauteur atteinte.
+3. Colonne de droite :
+   - **4. Résultats** : issue, hauteur, mouvements, graine utilisée, énergie des avant-bras et hauteur atteinte ;
+   - **5. Affichage** : centre de gravité, animation de la chute.
+4. **go** : le grimpeur monte jusqu'à la fin (sommet, chute, blocage ou abandon). **un mouvement** : un seul tick.
 
-La vue s'ajuste pour que le mur entier tienne sur l'écran (environ 780 pixels de haut). Pour agrandir, utiliser le zoom de NetLogo (menu Zoom ou Ctrl/Cmd + et −).
+La vue s'ajuste pour que le mur entier tienne sur l'écran (au plus 390 × 780 pixels). Pour agrandir, utiliser le zoom de NetLogo (menu Zoom ou Ctrl/Cmd + et −).
 
 **Affichage**
 
-- Fond clair : mur vertical (adhérence possible). Fond plus sombre : zone en dévers. Bande foncée en bas : tapis.
+- Fond clair : mur vertical (adhérence possible). Plus le fond est sombre, plus le mur est en dévers. Bande foncée en bas : tapis. Gris : hors du mur (salle générée).
 - Les prises ont la couleur de leur voie et une forme selon leur type.
 - Le grimpeur est vu de dos. Le corps dessiné (torse, tête, bras, jambes) suit les 5 agents sans rien changer aux règles. Les bras sont dessinés côté mur, puis les jambes, puis le torse et la tête : un bras qui passe devant le ventre ou devant le visage est donc caché, comme dans la réalité.
 - La cible noire et blanche montre le centre de gravité (interrupteur `montrer-cg?`).
+- En cas de chute, le grimpeur tombe jusqu'au tapis en temps réel (interrupteur `animer-chute?`).
 - Les formes sont générées par `outils/formes.py`. Pour modifier un dessin, modifier ce script et le relancer, plutôt que d'éditer les formes dans NetLogo.
 
 ## Hypothèses et limites
 
 - Le grimpeur est un modèle **2D** : les prises sont des points, sans orientation ni taille.
-- Le **type** de prise résume sa qualité : une bonne réglette et une mauvaise ont le même coefficient. Le champ `adherence` (qualité de 1 à 5), prévu pour ça, n'est pas encore saisi.
+- Sur le mur LMU, la qualité des prises (`adherence`) n'a pas été relevée : elle vaut 3 (moyenne) partout, donc seul le **type** distingue les prises. Sur les voies générées, elle dépend de la cotation.
+- Les voies générées suivent des règles simples (cône vers le haut, écarts et types selon la cotation) : leur cotation est une consigne, pas une cotation vérifiée par des grimpeurs.
 - La répartition du poids est une **règle empirique**, pas un calcul de statique.
 - Les pieds ne glissent pas et ne se fatiguent pas.
 - Il n'y a pas de repos volontaire : une main récupère seulement quand elle porte peu.
@@ -968,7 +1251,7 @@ La vue s'ajuste pour que le mur entier tienne sur l'écran (environ 780 pixels d
       <circle x="120" y="110" marked="false" color="1178352383" diameter="60" filled="true"></circle>
       <circle x="182" y="197" marked="false" color="1178352383" diameter="16" filled="true"></circle>
     </shape>
-    <shape name="grimpeur-torse" rotatable="false" editableColorIndex="0">
+    <shape name="grimpeur-torse" rotatable="true" editableColorIndex="0">
       <polygon color="-931897089" filled="true" marked="false"><point x="66" y="222"></point><point x="63" y="227"></point><point x="61" y="262"></point><point x="62" y="266"></point><point x="65" y="268"></point><point x="180" y="269"></point><point x="181" y="292"></point><point x="185" y="296"></point><point x="232" y="297"></point><point x="237" y="294"></point><point x="239" y="290"></point><point x="239" y="262"></point><point x="237" y="227"></point><point x="234" y="222"></point><point x="239" y="123"></point><point x="257" y="99"></point><point x="259" y="95"></point><point x="254" y="52"></point><point x="229" y="27"></point><point x="225" y="25"></point><point x="174" y="25"></point><point x="173" y="-1"></point><point x="170" y="-5"></point><point x="166" y="-7"></point><point x="133" y="-7"></point><point x="129" y="-5"></point><point x="127" y="-2"></point><point x="126" y="25"></point><point x="73" y="25"></point><point x="47" y="51"></point><point x="45" y="54"></point><point x="41" y="96"></point><point x="43" y="99"></point><point x="61" y="123"></point></polygon>
       <polygon color="-847225601" filled="true" marked="false"><point x="134" y="0"></point><point x="166" y="0"></point><point x="168" y="45"></point><point x="132" y="45"></point></polygon>
       <polygon color="-139815169" filled="true" marked="false"><point x="52" y="55"></point><point x="75" y="32"></point><point x="225" y="32"></point><point x="248" y="55"></point><point x="252" y="95"></point><point x="232" y="120"></point><point x="226" y="232"></point><point x="74" y="232"></point><point x="68" y="120"></point><point x="48" y="95"></point></polygon>
@@ -978,7 +1261,7 @@ La vue s'ajuste pour que le mur entier tienne sur l'écran (environ 780 pixels d
       <polygon color="2126033663" filled="true" marked="false"><point x="186" y="232"></point><point x="230" y="232"></point><point x="232" y="290"></point><point x="188" y="290"></point></polygon>
       <polygon color="1446392575" filled="true" marked="false"><point x="189" y="244"></point><point x="229" y="244"></point><point x="229" y="250"></point><point x="189" y="250"></point></polygon>
     </shape>
-    <shape name="grimpeur-tete" rotatable="false" editableColorIndex="0">
+    <shape name="grimpeur-tete" rotatable="true" editableColorIndex="0">
       <polygon color="756685055" filled="true" marked="false"><point x="67" y="139"></point><point x="58" y="143"></point><point x="52" y="152"></point><point x="50" y="162"></point><point x="54" y="172"></point><point x="60" y="178"></point><point x="68" y="182"></point><point x="76" y="200"></point><point x="85" y="212"></point><point x="108" y="232"></point><point x="121" y="240"></point><point x="134" y="247"></point><point x="149" y="250"></point><point x="166" y="247"></point><point x="179" y="240"></point><point x="192" y="232"></point><point x="214" y="213"></point><point x="224" y="200"></point><point x="232" y="182"></point><point x="244" y="175"></point><point x="248" y="170"></point><point x="250" y="162"></point><point x="249" y="154"></point><point x="246" y="148"></point><point x="240" y="142"></point><point x="233" y="139"></point><point x="228" y="117"></point><point x="217" y="88"></point><point x="207" y="75"></point><point x="193" y="63"></point><point x="179" y="58"></point><point x="165" y="56"></point><point x="136" y="56"></point><point x="121" y="58"></point><point x="106" y="64"></point><point x="94" y="74"></point><point x="83" y="88"></point><point x="72" y="117"></point></polygon>
       <circle x="55" y="143" marked="false" color="-847225601" diameter="34" filled="true"></circle>
       <circle x="211" y="143" marked="false" color="-847225601" diameter="34" filled="true"></circle>

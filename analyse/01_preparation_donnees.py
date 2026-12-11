@@ -12,7 +12,8 @@ Corrections appliquées (détaillées dans documentation/journal_nettoyage.md) :
      du champ "voie" puis normalisée (minuscules : 4c, 5a, 5b+).
   2. "voie" devient un identifiant unique : <mur>_<couleur>_<cotation>, ex. lmu_rose_4c.
   3. Types de prises normalisés : "slopper" -> "sloper", "grimp" -> "crimp".
-  4. "diff" est renommé "adherence" (qualité d'accroche 1 à 5, voir la fiche descriptive).
+  4. "diff" est renommé "adherence" (qualité de la prise, 1 à 5). Le champ n'a pas été saisi
+     dans QGIS (1 partout, valeur par défaut) : il est alors mis à 3, qualité moyenne.
   5. Couleurs et panneaux en minuscules.
 
 Usage (depuis n'importe quel dossier) :
@@ -36,6 +37,7 @@ MUR = "lmu"
 TYPES_PRISES = {"jug", "crimp", "sloper", "pinch", "mono", "jib"}
 CORRECTIONS_TYPE = {"slopper": "sloper", "grimp": "crimp"}
 # cotation française : degré 3 à 9, lettre a/b/c, "+" optionnel
+ADHERENCE_NON_SAISIE = 3
 COTATION_FR = re.compile(r"^[3-9][abc]\+?$")
 
 
@@ -129,6 +131,9 @@ def resumer(prises):
 def main():
     prises = lire_brut()
     verifier(prises)
+    if all(p["adherence"] == 1 for p in prises):      # champ non saisi : qualité moyenne
+        for p in prises:
+            p["adherence"] = ADHERENCE_NON_SAISIE
     for p in prises:
         p["voie"] = f"{MUR}_{p['couleur']}_{p['cotation']}"
     prises.sort(key=lambda p: p["id"])

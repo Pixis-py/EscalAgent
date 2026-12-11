@@ -1,3 +1,5 @@
 pyshp>=2.3
-shapely>=2.0     # contours des formes (outils/formes.py)
-cairocffi>=1.6   # aperçu des formes (outils/formes.py)
+pandas>=2.0         # analyse des résultats
+matplotlib>=3.7     # figures
+shapely>=2.0        # contours des formes (outils/formes.py)
+cairocffi>=1.6      # aperçu des formes (outils/formes.py)
