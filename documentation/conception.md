@@ -116,5 +116,6 @@ Toutes les expériences sauf `generee-cotation` se font sur la salle `lmu` et co
 - La cotation d'une voie générée est une consigne pour le générateur, pas une cotation vérifiée.
 - La répartition du poids est une règle empirique, pas un calcul de statique.
 - Les pieds ne glissent pas et ne se fatiguent pas ; il n'y a pas de repos volontaire.
+- Le modèle suppose des prises ponctuelles. Le secteur des Narines (falaise naturelle) demandera de saisir des fissures (lignes) et des zones d'adhérence (polygones), puis de les convertir en prises virtuelles.
 - Les positions viennent d'une photo panoramique géoréférencée, donc sont approximatives (quelques centimètres).
 - Seules les prises des 3 voies relevées existent. Le mur réel en compte beaucoup d'autres, que les pieds pourraient utiliser selon les règles de la salle (`pieds-libres?`).
