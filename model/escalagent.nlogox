@@ -96,6 +96,7 @@ patches-own [
 ;; =====================================================================
 
 to setup
+  no-display ;; suspend le rendu pendant toute l'initialisation (évite les ralentissements)
   clear-all
   initialiser-graine
   definir-constantes
@@ -109,6 +110,7 @@ to setup
   creer-grimpeur
   creer-corps
   dessiner-corps
+  display ;; affiche l'etat final en un seul rendu
   journal (word "Salle " salle ", voie " voie-active " : " (count prises-de-la-voie) " prises, sommet a "
                 (round hauteur-cm sommet-y) " cm. Depart : " issue)
   reset-ticks
@@ -1024,7 +1026,7 @@ to-report convertir-casse [s depuis vers]
 end
 ]]></code>
   <widgets>
-    <view x="415" wrappingAllowedX="false" y="10" frameRate="30.0" minPycor="0" height="774" showTickCounter="true" patchSize="0.9713574097135741" fontSize="10" wrappingAllowedY="false" width="386" tickCounterLabel="mouvements" maxPycor="802" updateMode="0" maxPxcor="397" minPxcor="0"></view>
+    <view x="415" wrappingAllowedX="false" y="10" frameRate="30.0" minPycor="0" height="774" showTickCounter="true" patchSize="0.9713574097135741" fontSize="10" wrappingAllowedY="false" width="386" tickCounterLabel="mouvements" maxPycor="802" updateMode="1" maxPxcor="397" minPxcor="0"></view>
     <note x="10" y="8" backgroundDark="0" fontSize="22" width="390" markdown="false" height="34" textColorDark="-13604770" textColorLight="-13604770" backgroundLight="0">EscalAgent</note>
     <note x="10" y="42" backgroundDark="0" fontSize="11" width="390" markdown="false" height="20" textColorDark="-1" textColorLight="-12171706" backgroundLight="0">Un grimpeur (5 agents) sur un mur d'escalade</note>
     <note x="10" y="70" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">1. Salle et voie</note>
