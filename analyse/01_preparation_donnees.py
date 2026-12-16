@@ -93,6 +93,7 @@ def verifier(prises):
 
 
 def ecrire(prises):
+    """Écrit les prises dans un fichier shapefile et un fichier CSV."""
     SORTIE_SHP.parent.mkdir(parents=True, exist_ok=True)
     with shapefile.Writer(str(SORTIE_SHP), shapeType=shapefile.POINT) as w:
         w.field("id", "N", 10)
@@ -116,6 +117,7 @@ def ecrire(prises):
 
 
 def resumer(prises):
+    """Affiche un résumé des prises par voie."""
     print(f"{len(prises)} prises écrites dans {SORTIE_SHP.relative_to(RACINE)}.shp et "
           f"{SORTIE_CSV.relative_to(RACINE)}")
     par_voie = defaultdict(list)

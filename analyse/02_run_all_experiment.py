@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
 
+"""
+Script pour exécuter toutes les expériences définies dans le fichier XML avec NetLogo en mode headless.
+nécessaire car sinon NetLogo n'execute que la première expérience du XML.
+Les résultats sont enregistrés dans le répertoire ./results et les logs dans ./results/logs.
+"""
+
 import xml.etree.ElementTree as ET
 import subprocess
 from pathlib import Path
@@ -38,6 +44,7 @@ success = []
 failed = []
 
 for index, name in enumerate(experiments, 1):
+    # on récupère tout les nom d'expériences depuis le XML et les exécute une par une
 
     safe_name = re.sub(r"[^a-zA-Z0-9_-]", "_", name)
 
