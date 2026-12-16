@@ -96,6 +96,7 @@ patches-own [
 ;; =====================================================================
 
 to setup
+  no-display ;; suspend le rendu pendant toute l'initialisation (évite les ralentissements)
   clear-all
   initialiser-graine
   definir-constantes
@@ -109,6 +110,7 @@ to setup
   creer-grimpeur
   creer-corps
   dessiner-corps
+  display ;; affiche l'etat final en un seul rendu
   journal (word "Salle " salle ", voie " voie-active " : " (count prises-de-la-voie) " prises, sommet a "
                 (round hauteur-cm sommet-y) " cm. Depart : " issue)
   reset-ticks
