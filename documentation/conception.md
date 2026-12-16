@@ -1,6 +1,6 @@
 # Conception du modèle EscalAgent
 
-Ce document regroupe et corrige les anciens fichiers `init.txt`, `question.txt` et `simulationDefinition.md`. Il suit les questions de la fiche de cadrage du CC1 (CM3, diapo 74). Pour chaque élément, la colonne **État** indique s'il est implémenté dans `model/escalagent.nlogox` ou seulement prévu.
+Ce document définit le conception de notre modèle. Il suit les questions de la fiche de cadrage du CC1 (CM3, diapo 74). Pour chaque élément, la colonne **État** indique s'il est implémenté dans `model/escalagent.nlogox` ou seulement prévu.
 
 ## 1. Question
 
@@ -103,7 +103,6 @@ Toutes les expériences sauf `generee-cotation` se font sur la salle `lmu` et co
 - **Voies générées** : taux de réussite selon la cotation, pour chaque profil de mur.
 - **Plan factoriel** : part de la variance de la réussite expliquée par chaque facteur seul (η²), cumulée par camp (physique ou technique) pour répondre à la question. Une carte force × technique de pieds montre l'interaction entre les deux.
 
-**Premières tendances.** Elles viennent de la réimplémentation Python des règles, pas encore de NetLogo :
 - la force, le poids et la technique de pieds pèsent sur la voie rose (dévers, réglettes) ;
 - la taille décide seule de la voie jaune ;
 - la verte (5a) sort plus facile que la rose (4c), ce qui contredit la cotation. C'est à discuter, ou à corriger par la calibration ;
@@ -114,8 +113,8 @@ Toutes les expériences sauf `generee-cotation` se font sur la salle `lmu` et co
 - Le grimpeur est en 2D : les prises sont des points, sans orientation ni taille.
 - Sur le mur LMU, la qualité des prises n'a pas été relevée (3 partout) : seul le type distingue les prises.
 - La cotation d'une voie générée est une consigne pour le générateur, pas une cotation vérifiée.
-- La répartition du poids est une règle empirique, pas un calcul de statique.
-- Les pieds ne glissent pas et ne se fatiguent pas ; il n'y a pas de repos volontaire.
-- Le modèle suppose des prises ponctuelles. Le secteur des Narines (falaise naturelle) demandera de saisir des fissures (lignes) et des zones d'adhérence (polygones), puis de les convertir en prises virtuelles.
-- Les positions viennent d'une photo panoramique géoréférencée, donc sont approximatives (quelques centimètres).
-- Seules les prises des 3 voies relevées existent. Le mur réel en compte beaucoup d'autres ; les pieds sont donc contraints à ces 111 prises.
+- La répartition du poids est une règle empirique avec ses limites.
+- Les pieds ne glissent pas et ne se fatiguent pas et il n'y a pas de repos volontaire (le grimpeur escalade tant qu'il peut).
+- Le modèle suppose des prises ponctuelles. Le secteur des Narines (falaise naturelle) demanderait de saisir des fissures (lignes) et des zones d'adhérence (polygones), puis de mettre en place un système de conversion en prise, ce que nous n'avons pas eu le temps de mettre en place. Le géoréférencement pour la falaise pose aussi problème: on ne connait pas l'échelle et on a pas de repères.
+- Pour LMU, les positions viennent d'une photo panoramique géoréférencée, donc sont approximatives (quelques centimètres).
+- Seules les prises des 3 voies relevées existent. Le mur réel en compte beaucoup d'autres.
