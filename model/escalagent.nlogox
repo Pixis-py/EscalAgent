@@ -1142,7 +1142,7 @@ Le chooser `salle` choisit le mur. Dans tous les cas, les prises sont des agents
   - `volumes` (des disques en dévers posés au hasard).
 
   La voie est ouverte au hasard, de bas en haut. Chaque prise est placée dans un cône de 70° vers le haut, à une distance de la précédente qui augmente avec `cotation-generee` (25 à 45 cm en 4a, 45 à 90 cm en 7c). Plus la voie est dure, plus il y a de réglettes et de micro-prises et plus leur qualité baisse. La même graine redonne la même voie.
-- **À venir** : le secteur des Narines (*Escalade en Haute-Bretagne*), une falaise naturelle relevée dans QGIS. Elle sera chargée comme le mur LMU.
+- **Abandonner** : le secteur des Narines (*Escalade en Haute-Bretagne*), une falaise naturelle relevée dans QGIS. Elle sera chargée comme le mur LMU. Raison : les voie naturel n'on pas de prise définit (trop complexe a numériser)
 
 ## Modèle
 
@@ -1392,11 +1392,11 @@ La vue s'ajuste pour que le mur entier tienne sur l'écran (au plus 390 × 780 p
 - Le grimpeur est un modèle **2D** : les prises sont des points, sans orientation ni taille.
 - Sur le mur LMU, la qualité des prises (`adherence`) n'a pas été relevée : elle vaut 3 (moyenne) partout, donc seul le **type** distingue les prises. Sur les voies générées, elle dépend de la cotation.
 - Les voies générées suivent des règles simples (cône vers le haut, écarts et types selon la cotation) : leur cotation est une consigne, pas une cotation vérifiée par des grimpeurs.
-- La répartition du poids est une **règle empirique**, pas un calcul de statique.
+- La répartition du poids est une **règle empirique**, pas un réel calcule de répartition de masse.
 - Les pieds ne glissent pas et ne se fatiguent pas.
 - Il n'y a pas de repos volontaire : une main récupère seulement quand elle porte peu.
 - Le mouvement est instantané : 1 tick = 1 mouvement, sans durée physique.
-- Seules les prises des 3 voies relevées existent. Les pieds ne disposent donc que de ces 111 prises.
+- Seules les prises des 3 voies relevées existent. Les pieds ne disposent donc que de ces 111 prises. (impossible de s'appuyer sur des volume ou le mur)
 
 ## Références
 
