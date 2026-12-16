@@ -5,7 +5,7 @@ Auteurs : Mewen Puren et Maelig Pesantez. Encadrement : V. Renault (simulation m
 
 > **Question.** Quels paramètres influencent le plus la réussite d'un grimpeur : ses capacités physiques (« génétique ») ou sa technique ?
 
-EscalAgent simule en NetLogo un grimpeur sur un mur d'escalade.
+EscalAgent simule via NetLogo un grimpeur sur un mur d'escalade.
 
 - **Le grimpeur** est un système de 5 agents : un centre de gravité, deux mains et deux pieds. Sa morphologie suit des proportions anthropométriques. Il porte son poids, fatigue ses avant-bras et peut lâcher, puis tomber.
 - **Chaque prise** est un agent qui porte sa voie, son type, sa cotation, son dévers et sa qualité.
