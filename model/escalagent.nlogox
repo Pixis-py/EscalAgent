@@ -1167,12 +1167,12 @@ Les proportions viennent de tables anthropométriques (Drillis et Contini, 1966)
         <td>Pour H = 170 cm</td>
     </tr>
     <tr>
-        <td>bras (épaule → centre de la main, élévation de l&#39;épaule comprise)</td>
+        <td>bras (épaule -> centre de la main, élévation de l&#39;épaule comprise)</td>
         <td>0,42 H × ape index</td>
         <td>71 cm</td>
     </tr>
     <tr>
-        <td>jambe (hanche → plante du pied)</td>
+        <td>jambe (hanche -> plante du pied)</td>
         <td>0,53 H</td>
         <td>90 cm</td>
     </tr>
@@ -1219,14 +1219,14 @@ Le CG est cherché par projections successives. Chaque règle délimite une zone
 
 ### Chute animée
 
-La chute ne change aucun résultat : la simulation est déjà terminée. Elle se joue à 30 images par seconde :
+La chute ne change aucun résultat : la simulation est déjà terminée (elle permet surtout de différencier le blocage d'une chute). Elle se joue à 30 images par seconde :
 
 - le CG est en chute libre (g = 981 cm/s²) ;
 - le corps bascule de 1,5° par image, jusqu'à 25°, d'un côté tiré au hasard ;
 - les bras restent levés et les jambes pendent ;
 - au contact du tapis, le grimpeur amortit et finit accroupi.
 
-L'interrupteur `animer-chute?` permet de supprimer l'attente entre les images, par exemple dans BehaviorSpace.
+L'interrupteur `animer-chute?` permet de supprimer l'attente entre les images, par exemple dans BehaviorSpace (lors des expériences).
 
 ### Paramètres
 
@@ -1290,7 +1290,7 @@ L'interrupteur `animer-chute?` permet de supprimer l'attente entre les images, p
     </tr>
 </table>
 
-Les constantes du modèle (seuils de fatigue, part des mains, etc.) sont regroupées et commentées dans `definir-constantes`. Ce sont des hypothèses à calibrer.
+Les constantes du modèle (seuils de fatigue, part des mains, etc.) sont regroupées et commentées dans `definir-constantes`.
 
 ### Profils de grimpeur
 
@@ -1354,7 +1354,10 @@ Les plans sont dans `experiences/experiences.xml`. Pour les charger dans ce mod�
 
 Les mesures sont relevées à la fin de chaque simulation : issue, réussite, hauteur maximale, nombre de mouvements, énergie minimale, graine. Le détail du plan est dans `documentation/conception.md`.
 
-*Résultats : à compléter après les simulations.*
+*Résultats : on observe que les facteurs différenciants ne sont pas les mêmes selon la cotation.
+En effet, sur une cotation basse, la force semble être la facteur prédominant. Pour une cotation moyenne, la technique fait la différence. Enfin, pour une cotation élevée, forcé de constater que la taille est le facteur qui joue le plus sur la réussite de la grimpe.
+D'autre part, on observe que la diminution de la réussite est plus linéraire sur les voies en dévers à l'augmentation de la cotation, alors que sur les voies verticales, la réussite chute plus drastiquement à partir d'une certaine cotation.
+Voir les graphique dans /figures pour plus d'informations.*
 
 ## Vérification
 
@@ -1374,9 +1377,10 @@ Après chaque mouvement, `verifier-invariants` arrête la simulation avec un mes
 3. Colonne de droite :
    - **4. Résultats** : issue, hauteur, mouvements, graine utilisée, énergie des avant-bras et hauteur atteinte ;
    - **5. Affichage** : centre de gravité, animation de la chute.
+   - **6. Profils de grimpeur** : appliquer un profil de grimpeur.
 4. **go** : le grimpeur monte jusqu'à la fin (sommet, chute, blocage ou abandon). **un mouvement** : un seul tick.
 
-La vue s'ajuste pour que le mur entier tienne sur l'écran (au plus 390 × 780 pixels). Pour agrandir, utiliser le zoom de NetLogo (menu Zoom ou Ctrl/Cmd + et −).
+La vue s'ajuste pour que le mur entier tienne sur l'écran (au plus 390 × 780 pixels).
 
 **Affichage**
 
@@ -1397,13 +1401,14 @@ La vue s'ajuste pour que le mur entier tienne sur l'écran (au plus 390 × 780 p
 - Il n'y a pas de repos volontaire : une main récupère seulement quand elle porte peu.
 - Le mouvement est instantané : 1 tick = 1 mouvement, sans durée physique.
 - Seules les prises des 3 voies relevées existent. Les pieds ne disposent donc que de ces 111 prises. (impossible de s'appuyer sur des volume ou le mur)
+- Nous n'avons pas pu numériser le secteur des Narines : notre modèle constitue une limite de ce que nous pouvons faire car nous nous basons sur des prises (discrète) plutôt qu'un rocher avec des fissures / volumes (continu). Le modèle est donc limité à des voies avec prises.
 
 ## Références
 
 - R. Drillis, R. Contini, *Body Segment Parameters*, rapport 1166-03, New York University, 1966 ; repris dans D. A. Winter, *Biomechanics and Motor Control of Human Movement*, Wiley (proportions du corps). La longueur de bras « élévation de l'épaule comprise » (0,42 H) et la position du CG (0,55 H) sont nos approximations.
 - V. Grimm et al., « The ODD Protocol… Second Update », *JASSS* 23(2), 2020 (description du modèle).
 - V. Renault, CM3 « Agents, Données et Évaluation », SMASE, Le Mans Université, 2026 (démarche).
-- Club Alpin Français, « Escalade En haute Bretange », IMPRIMERIE RÉGNIER, 1998,  gentiment prêté par Mr Florent Carlier, source pour notre salle "Secteur des Narines".
+- Club Alpin Français, « Escalade En haute Bretange », IMPRIMERIE RÉGNIER, 1998, prêté par Mr Florent Carlier, source pour notre salle "Secteur des Narines".
 ]]></info>
   <turtleShapes>
     <shape name="default" rotatable="true" editableColorIndex="0">

@@ -15,7 +15,7 @@ EscalAgent simule via NetLogo un grimpeur sur un mur d'escalade.
 |---|---|---|
 | `lmu` | le mur réel de la salle d'escalade de l'Université du Mans, photographié puis relevé prise par prise dans QGIS (3 voies, 111 prises) | disponible |
 | `generee` | une voie ouverte au hasard sur un mur de 4 m de large, selon une cotation (4a à 7c), une hauteur et un profil de dévers | disponible |
-| `narines` | le secteur des Narines, une falaise naturelle décrite dans *Escalade en Haute-Bretagne* (CAF, 1998) | à venir (voir [Limites et perspectives](#limites-et-perspectives)) |
+| `narines` | le secteur des Narines, une falaise naturelle décrite dans *Escalade en Haute-Bretagne* (CAF, 1998) | abandonée (voir [Limites et perspectives](#limites-et-perspectives)) |
 
 **Où trouver quoi :**
 - **le rapport** (la chaîne question → données → modèle → vérification → sensibilité → calibration → validation → limites) : l'onglet **Info** du modèle ;
@@ -42,7 +42,7 @@ Chaque étape est un script numéroté qui lit des fichiers et en écrit d'autre
 ```bash
 python analyse/01_preparation_donnees.py        # data/raw/lmu -> data/processed/mur_lmu.shp et prises_lmu.csv
 ```
-Le script corrige et normalise la saisie QGIS (noms de voies, cotations, types de prises), puis s'arrête si une règle n'est pas respectée. Le détail est dans `documentation/journal_nettoyage.md`.
+Le script corrige et normalise la saisie QGIS (noms de voies, cotations, types de prises), puis s'arrête si une règle n'est pas respectée. 
 
 **2. Explorer le modèle.** Ouvrir `model/escalagent.nlogox` dans NetLogo, en laissant le fichier dans `model/` (les chemins sont relatifs). Choisir la salle, la voie et les paramètres du grimpeur, puis cliquer sur **setup** et **go**.
 
@@ -85,9 +85,9 @@ EscalAgent/
 ├── data/
 │   ├── FICHES_DESCRIPTIVES.md     # une fiche par jeu de données (source, licence, format, rôle)
 │   ├── raw/lmu/                   # données brutes, jamais modifiées à la main
-│   │   ├── mur.shp/.shx/.dbf      #   relevé QGIS des prises
-│   │   ├── qgis/                  #   projet QGIS et photo géoréférencée
-│   │   └── photos/                #   photos d'origine du mur
+│   │   ├── mur.shp/.shx/.dbf      # relevé QGIS des prises
+│   │   ├── qgis/                  # projet QGIS et photo géoréférencée
+│   │   └── photos/                # photos d'origine du mur
 │   └── processed/                 # produites par analyse/01_preparation_donnees.py
 ├── experiences/
 │   └── experiences.xml            # plans d'expériences BehaviorSpace
@@ -101,8 +101,7 @@ EscalAgent/
 ├── figures/                       # figures produites par l'analyse
 └── documentation/
     ├── conception.md              # cadrage : question, agents, données, échelles, plan d'expériences
-    ├── journal_nettoyage.md       # corrections apportées aux données et points à vérifier
-    └── formes_apercu.png          # planche des formes
+    └── formes_apercu.png          # planche des formes, visuel fait à l'aide d'une IA générative
 ```
 
 ## Conventions
@@ -120,7 +119,7 @@ EscalAgent/
 - **Dévers :** en degrés : 0 pour un mur vertical, une valeur positive pour un dévers, une valeur négative pour une dalle.
 - **Unités :** 1 patch = 2 cm de mur, 1 tick = 1 mouvement d'un membre.
 - **Formes :** toujours modifier `outils/formes.py` puis le relancer, plutôt que d'éditer les formes dans NetLogo.
-- **Commits :** `<type>(<portée>): <sujet>`, avec pour type `feat`, `fix`, `docs`, `style`, `refactor`, `test` ou `chore`. Faire un `git pull` avant de modifier le modèle : il tient en un seul fichier, donc deux modifications en parallèle entrent presque toujours en conflit.
+- **Commits :** `<type>(<portée>): <sujet>`, avec pour type `feat`, `fix`, `docs`, `style`, `refactor`, `test` ou `chore`.
 
 ## Limites et perspectives
 
@@ -129,22 +128,18 @@ Les limites du modèle sont détaillées dans l'onglet Info. Les principales :
 - **Un grimpeur en 2D.** Les prises sont des points, sans orientation ni taille.
 - **Une répartition du poids empirique.** La part du poids portée par les mains suit une règle simple, pas un calcul de statique.
 - **Des prises sans qualité relevée sur le mur LMU.** Leur qualité n'a pas été notée (elle vaut 3 partout), et seules les prises des 3 voies relevées existent.
-- **La falaise des Narines.** Notre méthode suppose des **prises** : des objets ponctuels, qu'on relève un par un sur une photo. Une falaise naturelle comme le secteur des Narines n'a pas de prises au sens d'une salle. On y grimpe sur des fissures, des creux, des réglettes et des bombés de rocher, qui forment des lignes et des surfaces plus que des points. La relever demandera d'adapter le modèle, par exemple :
+- **La falaise des Narines.** Notre méthode suppose des **prises** : des objets ponctuels, qu'on relève un par un sur une photo. Une falaise naturelle comme le secteur des Narines n'a pas de prises au sens d'une salle. On y grimpe sur des fissures, des creux, des réglettes et des bombés de rocher, qui forment des lignes et des surfaces plus que des points. La relever demanderai d'adapter le modèle, par exemple :
   - des fissures saisies comme des lignes dans QGIS, puis découpées en prises virtuelles régulières ;
   - des zones d'adhérence saisies comme des polygones ;
   - des « prises » ponctuelles pour les creux et protubérances marqués.
 
-  C'est aussi ce qui en fait un bon jeu de **validation** : un type d'escalade que le modèle n'a pas servi à calibrer.
-
 ## Bibliographie
 
-- Club alpin français, *Escalade en Haute-Bretagne*, édition de décembre 1998. Topo-guide qui décrit notamment le secteur des Narines, prêté par l'un de nos enseignants. C'est la source prévue pour la salle `narines`.
-- Drillis R., Contini R., *Body Segment Parameters*, rapport technique 1166-03, New York University, School of Engineering and Science, 1966. Proportions du corps humain utilisées pour la morphologie du grimpeur.
-- Winter D. A., *Biomechanics and Motor Control of Human Movement*, Wiley. Ouvrage de référence qui reprend les proportions de Drillis et Contini.
-- Grimm V. et al., « The ODD Protocol for Describing Agent-Based and Other Simulation Models: A Second Update to Improve Clarity, Replication, and Structural Realism », *Journal of Artificial Societies and Social Simulation*, 23(2), 7, 2020. Trame de description du modèle.
-- Wilensky U., *NetLogo*, Center for Connected Learning and Computer-Based Modeling, Northwestern University, Evanston, IL, 1999. Plateforme de simulation (version 7.0.4).
-- Wilson E. B., « Probable Inference, the Law of Succession, and Statistical Inference », *Journal of the American Statistical Association*, 22(158), p. 209-212, 1927. Intervalles de confiance des taux de réussite.
-- Renault V., CM3 « Agents, Données et Évaluation », module SMASE, Le Mans Université, 2026. Démarche et organisation du dépôt.
+- R. Drillis, R. Contini, *Body Segment Parameters*, rapport 1166-03, New York University, 1966 ; repris dans D. A. Winter, *Biomechanics and Motor Control of Human Movement*, Wiley (proportions du corps). La longueur de bras « élévation de l'épaule comprise » (0,42 H) et la position du CG (0,55 H) sont nos approximations.
+- V. Grimm et al., « The ODD Protocol… Second Update », *JASSS* 23(2), 2020 (description du modèle).
+- V. Renault, CM3 « Agents, Données et Évaluation », SMASE, Le Mans Université, 2026 (démarche).
+- Club Alpin Français, « Escalade En haute Bretange », IMPRIMERIE RÉGNIER, 1998, prêté par Mr Florent Carlier, source pour notre salle "Secteur des Narines".
+
 
 ## Auteurs
 
