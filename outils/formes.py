@@ -1,6 +1,8 @@
 """
 EscalAgent - formes (sprites vectoriels) des prises et du grimpeur.
 
+!!! Ce script a été réalisé avec l'aide d'une IA générative, il sert à générer les formes vectorielles pour NetLogo. !!!
+
 NetLogo ne sait pas utiliser une image comme forme de tortue : une forme est un
 dessin vectoriel (polygones, cercles) dans une boîte de 300 x 300 unités, y vers le bas.
 Ce script décrit ces formes de manière lisible, les écrit dans model/escalagent.nlogox

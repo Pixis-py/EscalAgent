@@ -6,13 +6,14 @@ from pathlib import Path
 import re
 import sys
 
-# Configuration du projet
+# Config des fichier
 NETLOGO = Path("../netlogo/NetLogo 7.0.4/netlogo-headless.sh")
 MODEL = Path("./model/escalagent.nlogox")
 XML = Path("./experiences/experiences.xml")
 OUTPUT_DIR = Path("./results")
 LOG_DIR = OUTPUT_DIR / "logs"
 
+# sortie
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -32,7 +33,7 @@ experiments = [
 
 print(f"{len(experiments)} expériences détectées.")
 
-# Exécution
+# Variable de run
 success = []
 failed = []
 
@@ -50,7 +51,7 @@ for index, name in enumerate(experiments, 1):
         "--experiment", name,
         "--spreadsheet", str(output),
         "--headless"
-    ]
+    ] # headless important sinon sa crache sur cluster
 
     print(f"\n[{index}/{len(experiments)}] {name}")
 

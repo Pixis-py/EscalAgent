@@ -83,9 +83,6 @@
         <value value="19"></value>
         <value value="20"></value>
       </enumeratedValueSet>
-      <enumeratedValueSet variable="pieds-libres?">
-        <value value="false"></value>
-      </enumeratedValueSet>
       <enumeratedValueSet variable="montrer-cg?">
         <value value="false"></value>
       </enumeratedValueSet>
@@ -174,9 +171,6 @@
       <enumeratedValueSet variable="graine">
         <value value="0"></value>
       </enumeratedValueSet>
-      <enumeratedValueSet variable="pieds-libres?">
-        <value value="false"></value>
-      </enumeratedValueSet>
       <enumeratedValueSet variable="montrer-cg?">
         <value value="false"></value>
       </enumeratedValueSet>
@@ -263,9 +257,6 @@
       <enumeratedValueSet variable="graine">
         <value value="0"></value>
       </enumeratedValueSet>
-      <enumeratedValueSet variable="pieds-libres?">
-        <value value="false"></value>
-      </enumeratedValueSet>
       <enumeratedValueSet variable="montrer-cg?">
         <value value="false"></value>
       </enumeratedValueSet>
@@ -344,9 +335,6 @@
       <enumeratedValueSet variable="graine">
         <value value="0"></value>
       </enumeratedValueSet>
-      <enumeratedValueSet variable="pieds-libres?">
-        <value value="false"></value>
-      </enumeratedValueSet>
       <enumeratedValueSet variable="montrer-cg?">
         <value value="false"></value>
       </enumeratedValueSet>
@@ -423,9 +411,6 @@
       <enumeratedValueSet variable="graine">
         <value value="0"></value>
       </enumeratedValueSet>
-      <enumeratedValueSet variable="pieds-libres?">
-        <value value="false"></value>
-      </enumeratedValueSet>
       <enumeratedValueSet variable="montrer-cg?">
         <value value="false"></value>
       </enumeratedValueSet>
@@ -495,9 +480,6 @@
       </enumeratedValueSet>
       <enumeratedValueSet variable="graine">
         <value value="0"></value>
-      </enumeratedValueSet>
-      <enumeratedValueSet variable="pieds-libres?">
-        <value value="false"></value>
       </enumeratedValueSet>
       <enumeratedValueSet variable="montrer-cg?">
         <value value="false"></value>
@@ -571,9 +553,6 @@
       </enumeratedValueSet>
       <enumeratedValueSet variable="graine">
         <value value="0"></value>
-      </enumeratedValueSet>
-      <enumeratedValueSet variable="pieds-libres?">
-        <value value="false"></value>
       </enumeratedValueSet>
       <enumeratedValueSet variable="montrer-cg?">
         <value value="false"></value>
@@ -653,9 +632,6 @@
       <enumeratedValueSet variable="graine">
         <value value="0"></value>
       </enumeratedValueSet>
-      <enumeratedValueSet variable="pieds-libres?">
-        <value value="false"></value>
-      </enumeratedValueSet>
       <enumeratedValueSet variable="montrer-cg?">
         <value value="false"></value>
       </enumeratedValueSet>
@@ -729,9 +705,6 @@
       </enumeratedValueSet>
       <enumeratedValueSet variable="graine">
         <value value="0"></value>
-      </enumeratedValueSet>
-      <enumeratedValueSet variable="pieds-libres?">
-        <value value="false"></value>
       </enumeratedValueSet>
       <enumeratedValueSet variable="montrer-cg?">
         <value value="false"></value>
@@ -808,9 +781,6 @@
       </enumeratedValueSet>
       <enumeratedValueSet variable="graine">
         <value value="0"></value>
-      </enumeratedValueSet>
-      <enumeratedValueSet variable="pieds-libres?">
-        <value value="false"></value>
       </enumeratedValueSet>
       <enumeratedValueSet variable="montrer-cg?">
         <value value="false"></value>

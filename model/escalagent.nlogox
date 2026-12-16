@@ -88,7 +88,7 @@ patches-own [
 ;; Elements de l'interface :
 ;;   salle, voie-lmu, cotation-generee, profil-mur (choosers) ;
 ;;   hauteur-voie-m, devers-max, taille-cm, ape-index, poids-kg, force-main-kg, endurance,
-;;   lecture-voie, technique-pieds, graine (sliders) ; pieds-libres?, montrer-cg?, animer-chute? (switches)
+;;   lecture-voie, technique-pieds, graine (sliders) ; montrer-cg?, animer-chute? (switches)
 
 
 ;; =====================================================================
@@ -592,7 +592,7 @@ end
 ;; deplacements du membre m vers une prise
 to-report mouvements-vers-prises [m]
   let r [role] of m
-  let reservoir ifelse-value (pied? r and pieds-libres?) [ prises ] [ prises-de-la-voie ]
+  let reservoir prises-de-la-voie
   let portee-max (longueur r) + (dist 0 0 (attache-dx r) (attache-dy r)) + (en-patches 60)
   let candidats []
   foreach sort reservoir with [ distance cg <= portee-max ] [ p ->
@@ -1075,7 +1075,6 @@ end
     <note x="10" y="584" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">3. Technique</note>
     <slider x="10" step="0.05" y="612" max="1" width="190" display="lecture-voie" height="50" min="0" direction="Horizontal" default="1.0" variable="lecture-voie"></slider>
     <slider x="210" step="0.05" y="612" max="1" width="190" display="technique-pieds" height="50" min="0" direction="Horizontal" default="1.0" variable="technique-pieds"></slider>
-    <switch x="10" y="668" height="40" on="false" variable="pieds-libres?" width="190" display="pieds-libres?"></switch>
     <note x="820" y="10" backgroundDark="-12681614" fontSize="12" width="330" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">4. Résultats</note>
     <monitor x="820" precision="0" y="38" height="60" fontSize="12" width="160" display="issue">issue</monitor>
     <monitor x="990" precision="0" y="38" height="60" fontSize="12" width="160" display="hauteur max (cm)">hauteur-max-cm</monitor>
@@ -1109,13 +1108,13 @@ end
 • bande foncée en bas : tapis ; gris autour : hors du mur
 • couleur des prises = voie ; forme = type (bac, réglette, plat, pince, micro, mono)
 • cible noire et blanche : centre de gravité</note>
-    <note x="10" y="714" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">Profils de grimpeur (règlent les sections 2 et 3, puis setup)</note>
-    <button x="10" y="742" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="référence" width="126" sizeVersion="0">appliquer-profil "reference" setup</button>
-    <button x="142" y="742" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="débutant" width="126" sizeVersion="0">appliquer-profil "debutant" setup</button>
-    <button x="274" y="742" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="génétique" width="126" sizeVersion="0">appliquer-profil "genetique" setup</button>
-    <button x="10" y="776" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="technique" width="126" sizeVersion="0">appliquer-profil "technique" setup</button>
-    <button x="142" y="776" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="mixte" width="126" sizeVersion="0">appliquer-profil "mixte" setup</button>
-    <button x="274" y="776" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="expert" width="126" sizeVersion="0">appliquer-profil "expert" setup</button>
+    <note x="1167" y="11" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">Profils de grimpeur (règlent les sections 2 et 3, puis setup)</note>
+    <button x="1431" y="73" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="expert" width="126" sizeVersion="0">appliquer-profil "expert" setup</button>
+    <button x="1299" y="73" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="mixte" width="126" sizeVersion="0">appliquer-profil "mixte" setup</button>
+    <button x="1167" y="73" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="technique" width="126" sizeVersion="0">appliquer-profil "technique" setup</button>
+    <button x="1431" y="39" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="génétique" width="126" sizeVersion="0">appliquer-profil "genetique" setup</button>
+    <button x="1299" y="39" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="débutant" width="126" sizeVersion="0">appliquer-profil "debutant" setup</button>
+    <button x="1167" y="39" height="33" disableUntilTicks="false" forever="false" kind="Observer" display="référence" width="126" sizeVersion="0">appliquer-profil "reference" setup</button>
   </widgets>
   <info><![CDATA[## EscalAgent : un grimpeur sur un mur d'escalade
 
@@ -1278,11 +1277,6 @@ L'interrupteur `animer-chute?` permet de supprimer l'attente entre les images, p
         <td>0,5</td>
     </tr>
     <tr>
-        <td>`pieds-libres?`</td>
-        <td>règle de salle : les pieds peuvent utiliser toutes les prises du mur</td>
-        <td>off</td>
-    </tr>
-    <tr>
         <td>`montrer-cg?`, `animer-chute?`</td>
         <td>affichage seulement : centre de gravité, chute en temps réel</td>
         <td>on, on</td>
@@ -1400,7 +1394,7 @@ La vue s'ajuste pour que le mur entier tienne sur l'écran (au plus 390 × 780 p
 - Les pieds ne glissent pas et ne se fatiguent pas.
 - Il n'y a pas de repos volontaire : une main récupère seulement quand elle porte peu.
 - Le mouvement est instantané : 1 tick = 1 mouvement, sans durée physique.
-- Seules les prises des 3 voies relevées existent. Avec `pieds-libres?`, les pieds ne disposent donc que de ces 111 prises, alors que le mur réel en compte bien plus.
+- Seules les prises des 3 voies relevées existent. Les pieds ne disposent donc que de ces 111 prises.
 
 ## Références
 

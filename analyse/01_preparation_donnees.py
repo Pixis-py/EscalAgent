@@ -131,7 +131,7 @@ def resumer(prises):
 def main():
     prises = lire_brut()
     verifier(prises)
-    if all(p["adherence"] == 1 for p in prises):      # champ non saisi : qualité moyenne
+    if all(p["adherence"] == 1 for p in prises):
         for p in prises:
             p["adherence"] = ADHERENCE_NON_SAISIE
     for p in prises:

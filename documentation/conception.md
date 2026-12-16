@@ -21,7 +21,7 @@ Les règles détaillées (formules et valeurs) sont dans l'onglet Info du modèl
 
 | Élément | Description | État |
 |---|---|---|
-| Salles | `lmu` (mur relevé dans QGIS) ou `generee` (voie ouverte au hasard) ; secteur des Narines à venir | implémenté (Narines : à venir) |
+| Salles | `lmu` (mur relevé dans QGIS) ou `generee` (voie ouverte au hasard) ; secteur des Narines à venir | implémenté (Narines : Abandon) |
 | Prises | une tortue par prise relevée (`data/processed/mur_lmu.shp`) ou générée, avec les mêmes variables | implémenté |
 | Type de prise | coefficient de préhension (jug 1 … mono 0,4) qui fixe la capacité d'une main | implémenté |
 | Dévers | augmente la part du poids sur les mains ; interdit l'adhérence (`devers-mur` des patches, fond plus sombre) | implémenté |
@@ -45,7 +45,7 @@ Les règles détaillées (formules et valeurs) sont dans l'onglet Info du modèl
 
 Pour la salle : `salle` lmu, `voie-lmu` lmu_rose_4c ; pour la salle générée : `cotation-generee` 5a, `hauteur-voie-m` 10, `profil-mur` vertical, `devers-max` 20°.
 
-Pour le grimpeur : `taille-cm` 170, `ape-index` 1,00, `poids-kg` 65, `force-main-kg` 45, `endurance` 3, `lecture-voie` 0,8, `technique-pieds` 0,5, `pieds-libres?` off et `graine` 0 (= tirée au hasard).
+Pour le grimpeur : `taille-cm` 170, `ape-index` 1,00, `poids-kg` 65, `force-main-kg` 45, `endurance` 3, `lecture-voie` 0,8, `technique-pieds` 0,5 et `graine` 0 (= tirée au hasard).
 
 Les constantes (seuils de fatigue, part des mains, etc.) sont regroupées dans `definir-constantes`. Ce sont des hypothèses à calibrer.
 
@@ -76,7 +76,7 @@ Critère de crédibilité du modèle : à paramètres égaux, le taux de réussi
 
 ## 7. Plan d'expériences
 
-Les plans sont dans `experiences/experiences.xml`. Les simulations sont lancées par `analyse/02_lancer_experiences.sh` et analysées par `analyse/03_analyse_resultats.py`.
+Les plans sont dans `experiences/experiences.xml`. Les simulations sont lancées par `analyse/03_run_all_experiment.py` et analysées par `analyse/03_analyse_resultats.py`.
 
 - **Mesures**, à la fin de chaque simulation : `issue`, `reussite?`, `hauteur-max-cm`, `ticks`, `energie-min`, `graine-utilisee`.
 - **Fin de simulation** : dès que `issue` n'est plus « en cours », ou au plus tard après 450 mouvements. L'animation de chute est coupée.
@@ -118,4 +118,4 @@ Toutes les expériences sauf `generee-cotation` se font sur la salle `lmu` et co
 - Les pieds ne glissent pas et ne se fatiguent pas ; il n'y a pas de repos volontaire.
 - Le modèle suppose des prises ponctuelles. Le secteur des Narines (falaise naturelle) demandera de saisir des fissures (lignes) et des zones d'adhérence (polygones), puis de les convertir en prises virtuelles.
 - Les positions viennent d'une photo panoramique géoréférencée, donc sont approximatives (quelques centimètres).
-- Seules les prises des 3 voies relevées existent. Le mur réel en compte beaucoup d'autres, que les pieds pourraient utiliser selon les règles de la salle (`pieds-libres?`).
+- Seules les prises des 3 voies relevées existent. Le mur réel en compte beaucoup d'autres ; les pieds sont donc contraints à ces 111 prises.
