@@ -1032,7 +1032,7 @@ end
       <choice type="string" value="lmu"></choice>
       <choice type="string" value="generee"></choice>
     </chooser>
-    <chooser x="210" y="98" height="45" variable="voie-lmu" current="2" display="voie-lmu" width="190" sizeVersion="0">
+    <chooser x="210" y="98" height="45" variable="voie-lmu" current="1" display="voie-lmu" width="190" sizeVersion="0">
       <choice type="string" value="lmu_rose_4c"></choice>
       <choice type="string" value="lmu_vert_5a"></choice>
       <choice type="string" value="lmu_jaune_5b+"></choice>
@@ -1067,7 +1067,7 @@ end
     <button x="274" y="338" height="38" disableUntilTicks="false" forever="false" kind="Observer" display="un mouvement" width="126" sizeVersion="0">go</button>
     <note x="10" y="386" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">2. Physique (« génétique »)</note>
     <slider x="10" step="1" y="414" max="200" width="190" display="taille-cm" height="50" min="150" direction="Horizontal" default="181.0" variable="taille-cm" units="cm"></slider>
-    <slider x="210" step="0.01" y="414" max="1.1" width="190" display="ape-index" height="50" min="0.9" direction="Horizontal" default="1.05" variable="ape-index"></slider>
+    <slider x="210" step="0.01" y="414" max="1.1" width="190" display="ape-index" height="50" min="0.9" direction="Horizontal" default="1.0" variable="ape-index"></slider>
     <slider x="10" step="1" y="470" max="100" width="190" display="poids-kg" height="50" min="40" direction="Horizontal" default="64.0" variable="poids-kg" units="kg"></slider>
     <slider x="210" step="1" y="470" max="80" width="190" display="force-main-kg" height="50" min="15" direction="Horizontal" default="68.0" variable="force-main-kg" units="kg"></slider>
     <slider x="10" step="1" y="526" max="5" width="190" display="endurance" height="50" min="1" direction="Horizontal" default="5.0" variable="endurance"></slider>
