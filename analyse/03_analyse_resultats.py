@@ -231,8 +231,10 @@ def analyser_oat():
     amplitude = (synthese.groupby(["parametre", "voie-lmu"])["taux_reussite"]
                  .agg(lambda t: t.max() - t.min()).groupby("parametre").mean().sort_values())
     fig, ax = plt.subplots(figsize=(7, 3.6))
+    
     ax.barh(amplitude.index, amplitude.values, height=0.6,
             color=[COULEUR_CAMP[camp(p)] for p in amplitude.index])
+    
     for i, v in enumerate(amplitude.values):
         ax.text(v + 0.01, i, f"{v:.2f}", va="center", fontsize=8, color=TEXTE)
     style(ax, "Amplitude du taux de réussite sur la plage testée (moyenne des 3 voies)",
@@ -240,6 +242,7 @@ def analyser_oat():
     ax.grid(axis="x", color="#eeeeee"); ax.grid(axis="y", visible=False)
     ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=c) for c in COULEUR_CAMP.values()],
               labels=list(COULEUR_CAMP), frameon=False, fontsize=8, loc="lower right")
+    
     fig.tight_layout()
     fig.savefig(FIGURES / "oat_classement.png", dpi=150)
     plt.close(fig)
@@ -271,6 +274,7 @@ def analyser_factoriel():
         for f in facteurs:
             lignes.append({"voie": voie, "facteur": f, "camp": camp(f), "part_variance": part_de_variance(d, f),
                            **{f"reussite_{v}": t for v, t in d.groupby(f)["reussite?"].mean().items()}})
+    
     synthese = pd.DataFrame(lignes)
     synthese.to_csv(RESULTATS / "synthese_factoriel.csv", index=False)
 
