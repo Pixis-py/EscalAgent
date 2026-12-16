@@ -8,8 +8,8 @@
   Lancement : analyse/02_lancer_experiences.sh ; analyse : analyse/03_analyse_resultats.py
 -->
 <experiments>
-  <!-- Verification : chaque graine est jouee 2 fois, les deux resultats doivent etre identiques (20 simulations) -->
-  <experiment name="verification-graine" repetitions="2" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="3600">
+  <!-- Verification : chaque graine est jouee 10 fois, les deux resultats doivent etre identiques (200 simulations) -->
+  <experiment name="verification-graine" repetitions="10" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="3600">
     <setup>setup</setup>
     <go>go</go>
     <exitCondition>issue != "en cours"</exitCondition>
@@ -91,7 +91,7 @@
       </enumeratedValueSet>
     </constants>
   </experiment>
-  <!-- Sensibilite un parametre a la fois : taille-cm varie, le reste aux valeurs par defaut (6 x 3 voies x 20 = 360 simulations) -->
+  <!-- Sensibilite un parametre a la fois : taille-cm varie, le reste aux valeurs par defaut (23 x 3 voies x 50 = 3450 simulations) -->
   <experiment name="oat-taille-cm" repetitions="50" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="3600">
     <setup>setup</setup>
     <go>go</go>
@@ -179,7 +179,7 @@
       </enumeratedValueSet>
     </constants>
   </experiment>
-  <!-- Sensibilite un parametre a la fois : ape-index varie, le reste aux valeurs par defaut (5 x 3 voies x 20 = 300 simulations) -->
+  <!-- Sensibilite un parametre a la fois : ape-index varie, le reste aux valeurs par defaut (21 x 3 voies x 50 = 3150 simulations) -->
   <experiment name="oat-ape-index" repetitions="50" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="3600">
     <setup>setup</setup>
     <go>go</go>
@@ -265,7 +265,7 @@
       </enumeratedValueSet>
     </constants>
   </experiment>
-  <!-- Sensibilite un parametre a la fois : poids-kg varie, le reste aux valeurs par defaut (6 x 3 voies x 20 = 360 simulations) -->
+  <!-- Sensibilite un parametre a la fois : poids-kg varie, le reste aux valeurs par defaut (13 x 3 voies x 50 = 1950 simulations) -->
   <experiment name="oat-poids-kg" repetitions="50" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="3600">
     <setup>setup</setup>
     <go>go</go>
@@ -343,7 +343,7 @@
       </enumeratedValueSet>
     </constants>
   </experiment>
-  <!-- Sensibilite un parametre a la fois : force-main-kg varie, le reste aux valeurs par defaut (5 x 3 voies x 20 = 300 simulations) -->
+  <!-- Sensibilite un parametre a la fois : force-main-kg varie, le reste aux valeurs par defaut (11 x 3 voies x 50 = 1650 simulations) -->
   <experiment name="oat-force-main-kg" repetitions="50" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="3600">
     <setup>setup</setup>
     <go>go</go>
@@ -419,7 +419,7 @@
       </enumeratedValueSet>
     </constants>
   </experiment>
-  <!-- Sensibilite un parametre a la fois : endurance varie, le reste aux valeurs par defaut (5 x 3 voies x 20 = 300 simulations) -->
+  <!-- Sensibilite un parametre a la fois : endurance varie, le reste aux valeurs par defaut (5 x 3 voies x 50 = 750 simulations) -->
   <experiment name="oat-endurance" repetitions="50" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="3600">
     <setup>setup</setup>
     <go>go</go>
@@ -489,7 +489,7 @@
       </enumeratedValueSet>
     </constants>
   </experiment>
-  <!-- Sensibilite un parametre a la fois : lecture-voie varie, le reste aux valeurs par defaut (5 x 3 voies x 20 = 300 simulations) -->
+  <!-- Sensibilite un parametre a la fois : lecture-voie varie, le reste aux valeurs par defaut (7 x 3 voies x 50 = 1050 simulations) -->
   <experiment name="oat-lecture-voie" repetitions="50" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="3600">
     <setup>setup</setup>
     <go>go</go>
@@ -562,7 +562,7 @@
       </enumeratedValueSet>
     </constants>
   </experiment>
-  <!-- Sensibilite un parametre a la fois : technique-pieds varie, le reste aux valeurs par defaut (5 x 3 voies x 20 = 300 simulations) -->
+  <!-- Sensibilite un parametre a la fois : technique-pieds varie, le reste aux valeurs par defaut (13 x 3 voies x 50 = 1950 simulations) -->
   <experiment name="oat-technique-pieds" repetitions="50" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="3600">
     <setup>setup</setup>
     <go>go</go>
@@ -640,7 +640,7 @@
       </enumeratedValueSet>
     </constants>
   </experiment>
-  <!-- Physique contre technique : plan factoriel 3 x 3 x 3 x 3 sur force, taille, lecture de voie et technique de pieds (81 x 3 voies x 10 = 2430 simulations) -->
+  <!-- Physique contre technique : plan factoriel 3 x 3 x 3 x 3 sur force, taille, lecture de voie et technique de pieds (81 x 3 voies x 50 = 12150 simulations) -->
   <experiment name="plan-factoriel" repetitions="50" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="3600">
     <setup>setup</setup>
     <go>go</go>
@@ -714,7 +714,7 @@
       </enumeratedValueSet>
     </constants>
   </experiment>
-  <!-- Salle generee : une nouvelle voie de 10 m a chaque simulation, pour chaque cotation de 4a a 7c, mur vertical ou devers progressif jusqu a 20 degres (12 x 2 x 20 = 480 simulations) -->
+  <!-- Salle generee : une nouvelle voie de 10 m a chaque simulation, pour chaque cotation de 4a a 7c, mur vertical ou devers progressif jusqu a 20 degres (12 x 2 x 50 = 1200 simulations) -->
   <experiment name="generee-cotation" repetitions="50" sequentialRunOrder="true" version="NetLogo 7.0.4" runMetricsEveryStep="false" timeLimit="3600">
     <setup>setup</setup>
     <go>go</go>
