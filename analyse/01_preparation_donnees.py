@@ -70,7 +70,7 @@ def lire_brut():
 
 
 def verifier(prises):
-    """Arrête le script si une prise viole une convention (données jamais publiées fausses)."""
+    """Arrête le script si une prise viole une convention."""
     erreurs = []
     ids = Counter(p["id"] for p in prises)
     erreurs += [f"id {i} en double" for i, n in ids.items() if n > 1]

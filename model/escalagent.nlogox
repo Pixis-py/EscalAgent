@@ -1390,11 +1390,11 @@ La vue s'ajuste pour que le mur entier tienne sur l'écran (au plus 390 × 780 p
 - Le grimpeur est un modèle **2D** : les prises sont des points, sans orientation ni taille.
 - Sur le mur LMU, la qualité des prises (`adherence`) n'a pas été relevée : elle vaut 3 (moyenne) partout, donc seul le **type** distingue les prises. Sur les voies générées, elle dépend de la cotation.
 - Les voies générées suivent des règles simples (cône vers le haut, écarts et types selon la cotation) : leur cotation est une consigne, pas une cotation vérifiée par des grimpeurs.
-- La répartition du poids est une **règle empirique**, pas un calcul de statique.
+- La répartition du poids est une **règle empirique**, pas un réel calcule de répartition de masse.
 - Les pieds ne glissent pas et ne se fatiguent pas.
 - Il n'y a pas de repos volontaire : une main récupère seulement quand elle porte peu.
 - Le mouvement est instantané : 1 tick = 1 mouvement, sans durée physique.
-- Seules les prises des 3 voies relevées existent. Les pieds ne disposent donc que de ces 111 prises.
+- Seules les prises des 3 voies relevées existent. Les pieds ne disposent donc que de ces 111 prises. (impossible de s'appuyer sur des volume ou le mur)
 
 ## Références
 
