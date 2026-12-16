@@ -96,7 +96,6 @@ patches-own [
 ;; =====================================================================
 
 to setup
-  no-display ;; suspend le rendu pendant toute l'initialisation (évite les ralentissements)
   clear-all
   initialiser-graine
   definir-constantes
@@ -110,7 +109,6 @@ to setup
   creer-grimpeur
   creer-corps
   dessiner-corps
-  display ;; affiche l'etat final en un seul rendu
   journal (word "Salle " salle ", voie " voie-active " : " (count prises-de-la-voie) " prises, sommet a "
                 (round hauteur-cm sommet-y) " cm. Depart : " issue)
   reset-ticks
@@ -1026,7 +1024,7 @@ to-report convertir-casse [s depuis vers]
 end
 ]]></code>
   <widgets>
-    <view x="415" wrappingAllowedX="false" y="10" frameRate="30.0" minPycor="0" height="774" showTickCounter="true" patchSize="0.9713574097135741" fontSize="10" wrappingAllowedY="false" width="386" tickCounterLabel="mouvements" maxPycor="802" updateMode="1" maxPxcor="397" minPxcor="0"></view>
+    <view x="415" wrappingAllowedX="false" y="10" frameRate="30.0" minPycor="0" height="774" showTickCounter="true" patchSize="0.9713574097135741" fontSize="10" wrappingAllowedY="false" width="386" tickCounterLabel="mouvements" maxPycor="802" updateMode="0" maxPxcor="397" minPxcor="0"></view>
     <note x="10" y="8" backgroundDark="0" fontSize="22" width="390" markdown="false" height="34" textColorDark="-13604770" textColorLight="-13604770" backgroundLight="0">EscalAgent</note>
     <note x="10" y="42" backgroundDark="0" fontSize="11" width="390" markdown="false" height="20" textColorDark="-1" textColorLight="-12171706" backgroundLight="0">Un grimpeur (5 agents) sur un mur d'escalade</note>
     <note x="10" y="70" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">1. Salle et voie</note>
@@ -1069,7 +1067,7 @@ end
     <button x="274" y="338" height="38" disableUntilTicks="false" forever="false" kind="Observer" display="un mouvement" width="126" sizeVersion="0">go</button>
     <note x="10" y="386" backgroundDark="-12681614" fontSize="12" width="390" markdown="false" height="22" textColorDark="-1" textColorLight="-1" backgroundLight="-12681614">2. Physique (« génétique »)</note>
     <slider x="10" step="1" y="414" max="200" width="190" display="taille-cm" height="50" min="150" direction="Horizontal" default="181.0" variable="taille-cm" units="cm"></slider>
-    <slider x="210" step="0.01" y="414" max="1.1" width="190" display="ape-index" height="50" min="0.9" direction="Horizontal" default="1.0" variable="ape-index"></slider>
+    <slider x="210" step="0.01" y="414" max="1.1" width="190" display="ape-index" height="50" min="0.9" direction="Horizontal" default="1.05" variable="ape-index"></slider>
     <slider x="10" step="1" y="470" max="100" width="190" display="poids-kg" height="50" min="40" direction="Horizontal" default="64.0" variable="poids-kg" units="kg"></slider>
     <slider x="210" step="1" y="470" max="80" width="190" display="force-main-kg" height="50" min="15" direction="Horizontal" default="68.0" variable="force-main-kg" units="kg"></slider>
     <slider x="10" step="1" y="526" max="5" width="190" display="endurance" height="50" min="1" direction="Horizontal" default="5.0" variable="endurance"></slider>
@@ -1142,7 +1140,7 @@ Le chooser `salle` choisit le mur. Dans tous les cas, les prises sont des agents
   - `volumes` (des disques en dévers posés au hasard).
 
   La voie est ouverte au hasard, de bas en haut. Chaque prise est placée dans un cône de 70° vers le haut, à une distance de la précédente qui augmente avec `cotation-generee` (25 à 45 cm en 4a, 45 à 90 cm en 7c). Plus la voie est dure, plus il y a de réglettes et de micro-prises et plus leur qualité baisse. La même graine redonne la même voie.
-- **À venir** : le secteur des Narines (*Escalade en Haute-Bretagne*), une falaise naturelle relevée dans QGIS. Elle sera chargée comme le mur LMU.
+- **À venir** : le secteur des Narines (*Escalade en Haute-Bretagne*), une falaise naturelle relevée dans QGIS. Elle sera chargée comme le mur LMU (abandonné).
 
 ## Modèle
 
@@ -1196,7 +1194,7 @@ Une configuration (les 4 appuis) est possible s'il existe une position du CG qui
 - chaque pied est sous sa hanche, et au moins 40 cm sous elle s'il est en adhérence (une jambe trop pliée ne pousse pas sur le mur nu) ;
 - chaque main est au-dessus de sa hanche.
 
-Le CG est cherché par **projections successives** : on le ramène tour à tour dans chaque contrainte. Comme toutes les contraintes sont convexes, la méthode trouve une position dès qu'il en existe une.
+Le CG est cherché par projections successives. Chaque règle délimite une zone autorisée pour le CG : un disque pour la portée d'un membre, un demi-plan pour la hauteur. On ramène le CG dans chaque zone tour à tour, 40 fois de suite. Ces zones n'ont pas de creux : à chaque passage, le CG se rapproche de leur partie commune. Si à la fin il respecte toutes les règles à 2 cm près, la position est retenue. Sinon, le mouvement est jugé impossible.
 
 ### Déroulement d'un tick (1 tick = 1 mouvement d'un membre)
 
